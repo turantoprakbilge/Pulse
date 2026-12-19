@@ -1,0 +1,2057 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.VisualBasic.FileIO;
+using Microsoft.Win32;
+
+namespace PulseApp
+{
+    internal static class Native
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct FILETIME
+        {
+            public uint dwLowDateTime;
+            public uint dwHighDateTime;
+            public ulong ToUInt64() { return ((ulong)dwHighDateTime << 32) | dwLowDateTime; }
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        public class MEMORYSTATUSEX
+        {
+            public uint dwLength;
+            public uint dwMemoryLoad;
+            public ulong ullTotalPhys;
+            public ulong ullAvailPhys;
+            public ulong ullTotalPageFile;
+            public ulong ullAvailPageFile;
+            public ulong ullTotalVirtual;
+            public ulong ullAvailVirtual;
+            public ulong ullAvailExtendedVirtual;
+            public MEMORYSTATUSEX() { this.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX)); }
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        public struct SHQUERYRBINFO
+        {
+            public int cbSize;
+            public long i64Size;
+            public long i64NumItems;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetSystemTimes(out FILETIME lpIdleTime, out FILETIME lpKernelTime, out FILETIME lpUserTime);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        public static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
+
+        [DllImport("kernel32.dll")]
+        public static extern ulong GetTickCount64();
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        public static extern int SHQueryRecycleBin(string pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        public static extern uint SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
+
+        public const uint SHERB_NOCONFIRMATION = 0x00000001;
+        public const uint SHERB_NOPROGRESSUI = 0x00000002;
+        public const uint SHERB_NOSOUND = 0x00000004;
+    }
+
+    internal class ClipEntry
+    {
+        public string id { get; set; }
+        public string text { get; set; }
+        public string timestamp { get; set; }
+        public bool pinned { get; set; }
+        public int length { get; set; }
+    }
+
+    internal class ProcCpuSample
+    {
+        public double TotalMs;
+        public DateTime Time;
+    }
+
+    internal class Program
+    {
+        private static HttpListener _listener;
+        private static int _port;
+        private static string _token;
+        private static string _uiDir;
+        private static volatile bool _running = true;
+        private static NotifyIcon _trayIcon;
+        private static Thread _serverThread;
+        private static Thread _clipThread;
+        private static JavaScriptSerializer _json = new JavaScriptSerializer() { MaxJsonLength = 32 * 1024 * 1024 };
+
+        // System metrics state
+        private static readonly object _metricsLock = new object();
+        private static ulong _prevIdle = 0, _prevKernel = 0, _prevUser = 0;
+        private static bool _hasCpuPrev = false;
+        private static long _prevBytesRecv = 0, _prevBytesSent = 0;
+        private static DateTime _prevNetTime = DateTime.MinValue;
+        private static Dictionary<int, ProcCpuSample> _prevProcSamples = new Dictionary<int, ProcCpuSample>();
+        private static string _cpuName = "Unknown Processor";
+        private static DateTime _lastHeartbeat = DateTime.UtcNow;
+        private static bool _headless = false;
+
+        // Clipboard vault state
+        private static readonly object _clipLock = new object();
+        private static List<ClipEntry> _clips = new List<ClipEntry>();
+        private static volatile bool _clipPaused = false;
+        private static string _lastClipText = "";
+
+        // Protected processes
+        private static readonly HashSet<string> _protectedProcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "system", "idle", "smss", "csrss", "wininit", "services", "lsass", "winlogon", "fontdrvhost", "dwm", "memory compression", "registry"
+        };
+
+        // Cached disk scan state
+        private static readonly object _scanLock = new object();
+        private static bool _scanRunning = false;
+        private static Dictionary<string, object> _lastScanResult = null;
+        private static string _scanProgress = "Idle";
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PulsePro");
+            string logFile = Path.Combine(logDir, "pulse.log");
+            string sessionFile = Path.Combine(logDir, "session.txt");
+            try { Directory.CreateDirectory(logDir); } catch { }
+
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                try { File.AppendAllText(logFile, DateTime.Now.ToString("s") + " FATAL: " + e.ExceptionObject + Environment.NewLine); } catch { }
+            };
+            Application.ThreadException += (s, e) =>
+            {
+                try { File.AppendAllText(logFile, DateTime.Now.ToString("s") + " UI_ERR: " + e.Exception + Environment.NewLine); } catch { }
+            };
+
+            bool createdNew;
+            using (var mutex = new Mutex(true, "Global\\PulsePCCommandCenter_SingleInstance", out createdNew))
+            {
+                bool selfTest = args != null && args.Any(a => a == "--headless");
+                _headless = selfTest;
+
+                if (!createdNew && !selfTest)
+                {
+                    try
+                    {
+                        if (File.Exists(sessionFile))
+                        {
+                            var lines = File.ReadAllLines(sessionFile);
+                            int ep;
+                            if (lines.Length >= 2 && int.TryParse(lines[0], out ep))
+                            {
+                                _port = ep;
+                                _token = lines[1];
+                                LaunchAppWindow();
+                                return;
+                            }
+                        }
+                    }
+                    catch { }
+                    MessageBox.Show("Pulse is already running. Check your system tray.", "Pulse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
+                _uiDir = Path.Combine(exeDir, "ui");
+                _cpuName = ReadCpuName();
+                _token = GenerateToken();
+
+                // Prime CPU & Net deltas
+                SampleCpuPercent();
+                SampleNetBytesPerSec();
+                Controls.SamplePerCoreCpu();
+
+                _port = FindFreePort();
+                if (args != null)
+                {
+                    for (int i = 0; i < args.Length - 1; i++)
+                    {
+                        if (args[i] == "--port")
+                        {
+                            int p;
+                            if (int.TryParse(args[i + 1], out p)) _port = p;
+                        }
+                    }
+                }
+
+                StartServer();
+
+                if (!_headless)
+                {
+                    try { File.WriteAllLines(sessionFile, new[] { _port.ToString(), _token }); } catch { }
+                    try { File.AppendAllText(logFile, DateTime.Now.ToString("s") + " STARTED port=" + _port + Environment.NewLine); } catch { }
+                }
+
+                if (_headless)
+                {
+                    // Headless mode prints port/token for automated API verification
+                    Console.WriteLine("PORT=" + _port);
+                    Console.WriteLine("TOKEN=" + _token);
+                    Console.Out.Flush();
+                    while (_running) Thread.Sleep(200);
+                    return;
+                }
+
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+
+                StartClipboardWatcher();
+                SetupTrayIcon();
+                LaunchAppWindow();
+
+                // Watchdog timer: exits cleanly only if user quits via tray or UI quit button
+                Application.Run();
+            }
+        }
+
+        private static string GenerateToken()
+        {
+            byte[] buf = new byte[24];
+            using (var rng = new RNGCryptoServiceProvider())
+            {
+                rng.GetBytes(buf);
+            }
+            var sb = new StringBuilder(buf.Length * 2);
+            foreach (byte b in buf) sb.Append(b.ToString("x2"));
+            return sb.ToString();
+        }
+
+        private static int FindFreePort()
+        {
+            var l = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            int p = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            return p;
+        }
+
+        private static string ReadCpuName()
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("ProcessorNameString");
+                        if (val != null) return val.ToString().Trim();
+                    }
+                }
+            }
+            catch { }
+            return Environment.ProcessorCount + "-Core CPU";
+        }
+
+        private static Icon BuildTrayIcon()
+        {
+            try
+            {
+                string icoPath = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "pulse.ico");
+                if (File.Exists(icoPath)) return new Icon(icoPath, 32, 32);
+                using (var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.pulse.ico"))
+                {
+                    if (s != null) return new Icon(s, 32, 32);
+                }
+                Icon assoc = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (assoc != null) return assoc;
+            }
+            catch { }
+            return SystemIcons.Application;
+        }
+
+        private static void SetupTrayIcon()
+        {
+            var menu = new ContextMenuStrip();
+            var openItem = new ToolStripMenuItem("Open Pulse");
+            openItem.Font = new Font(openItem.Font, FontStyle.Bold);
+            openItem.Click += (s, e) => LaunchAppWindow();
+
+            var copyItem = new ToolStripMenuItem("Copy System Summary");
+            copyItem.Click += (s, e) =>
+            {
+                try
+                {
+                    string summary = BuildSystemSummaryText();
+                    Clipboard.SetText(summary);
+                    _trayIcon.ShowBalloonTip(2000, "Pulse", "System summary copied to clipboard.", ToolTipIcon.Info);
+                }
+                catch { }
+            };
+
+            var pauseItem = new ToolStripMenuItem("Pause Clipboard Vault");
+            pauseItem.CheckOnClick = true;
+            pauseItem.CheckedChanged += (s, e) => { _clipPaused = pauseItem.Checked; };
+
+            var quitItem = new ToolStripMenuItem("Quit Pulse");
+            quitItem.Click += (s, e) => Shutdown();
+
+            menu.Items.Add(openItem);
+            menu.Items.Add(copyItem);
+            menu.Items.Add(pauseItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(quitItem);
+
+            _trayIcon = new NotifyIcon();
+            _trayIcon.Icon = BuildTrayIcon();
+            _trayIcon.Text = "Pulse — PC Command Center";
+            _trayIcon.ContextMenuStrip = menu;
+            _trayIcon.Visible = true;
+            _trayIcon.DoubleClick += (s, e) => LaunchAppWindow();
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr LoadImage(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+
+        private const uint WM_SETICON = 0x0080;
+        private const int ICON_SMALL = 0;
+        private const int ICON_BIG = 1;
+        private const uint IMAGE_ICON = 1;
+        private const uint LR_LOADFROMFILE = 0x0010;
+
+        private static void ApplyCrispTaskbarIconAsync()
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    string icoFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PulsePro\pulse.ico");
+                    byte[] icoBytes = GetEmbeddedOrDiskIco();
+                    if (icoBytes != null) File.WriteAllBytes(icoFile, icoBytes);
+                    if (!File.Exists(icoFile)) return;
+
+                    IntPtr hBig = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
+                    IntPtr hSmall = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
+                    if (hBig == IntPtr.Zero && hSmall == IntPtr.Zero) return;
+
+                    // Optional crisp HiDPI icon fix for Lively Wallpaper (WinUI 3 leaves ICON_BIG=0 and ICON_SMALL=16px at 192 DPI)
+                    string auroraIco = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "aurora.ico");
+                    IntPtr hAuroraBig = File.Exists(auroraIco) ? LoadImage(IntPtr.Zero, auroraIco, IMAGE_ICON, 256, 256, LR_LOADFROMFILE) : IntPtr.Zero;
+                    IntPtr hAuroraSmall = File.Exists(auroraIco) ? LoadImage(IntPtr.Zero, auroraIco, IMAGE_ICON, 48, 48, LR_LOADFROMFILE) : IntPtr.Zero;
+
+                    while (_running)
+                    {
+                        EnumWindows((hWnd, lParam) =>
+                        {
+                            var sb = new StringBuilder(128);
+                            GetWindowText(hWnd, sb, sb.Capacity);
+                            string title = sb.ToString();
+                            if (title.StartsWith("Pulse SUITE", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (hBig != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hBig);
+                                if (hSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hSmall);
+                            }
+                            else if (hAuroraBig != IntPtr.Zero && title.Equals("Lively Wallpaper", StringComparison.OrdinalIgnoreCase))
+                            {
+                                SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hAuroraBig);
+                                if (hAuroraSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hAuroraSmall);
+                            }
+                            return true;
+                        }, IntPtr.Zero);
+                        Thread.Sleep(3500);
+                    }
+                }
+                catch { }
+            });
+        }
+
+        private static byte[] GetEmbeddedOrDiskIco()
+        {
+            try
+            {
+                string icoPath = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "pulse.ico");
+                if (File.Exists(icoPath)) return File.ReadAllBytes(icoPath);
+                using (var rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.pulse.ico"))
+                {
+                    if (rs != null) { using (var ms = new MemoryStream()) { rs.CopyTo(ms); return ms.ToArray(); } }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static byte[] GetEmbeddedOrDiskPng()
+        {
+            try
+            {
+                string pngPath = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "pulse-256.png");
+                if (File.Exists(pngPath)) return File.ReadAllBytes(pngPath);
+                using (var rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.pulse-256.png"))
+                {
+                    if (rs != null) { using (var ms = new MemoryStream()) { rs.CopyTo(ms); return ms.ToArray(); } }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static void LaunchAppWindow()
+        {
+            string url = "http://127.0.0.1:" + _port + "/?t=" + _token;
+            string edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");
+            if (!File.Exists(edgePath))
+            {
+                edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe");
+            }
+            string chromePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe");
+            if (!File.Exists(chromePath))
+            {
+                chromePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe");
+            }
+
+            string bravePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"BraveSoftware\Brave-Browser\Application\brave.exe");
+            if (!File.Exists(bravePath))
+            {
+                bravePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"BraveSoftware\Brave-Browser\Application\brave.exe");
+            }
+
+            string appProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PulsePro\WindowProfile");
+            try { Directory.CreateDirectory(appProfile); } catch { }
+
+            try
+            {
+                ApplyCrispTaskbarIconAsync();
+                if (File.Exists(edgePath))
+                {
+                    var psi = new ProcessStartInfo(edgePath, "--app=\"" + url + "\" --user-data-dir=\"" + appProfile + "\" --window-size=1280,820 --disable-extensions --no-first-run");
+                    psi.UseShellExecute = false;
+                    Process.Start(psi);
+                    return;
+                }
+                if (File.Exists(chromePath))
+                {
+                    var psi = new ProcessStartInfo(chromePath, "--app=\"" + url + "\" --user-data-dir=\"" + appProfile + "\" --window-size=1280,820 --no-first-run");
+                    psi.UseShellExecute = false;
+                    Process.Start(psi);
+                    return;
+                }
+                if (File.Exists(bravePath))
+                {
+                    var psi = new ProcessStartInfo(bravePath, "--app=\"" + url + "\" --user-data-dir=\"" + appProfile + "\" --window-size=1280,820 --no-first-run");
+                    psi.UseShellExecute = false;
+                    Process.Start(psi);
+                    return;
+                }
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not launch Pulse window: " + ex.Message, "Pulse", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private static void Shutdown()
+        {
+            _running = false;
+            try
+            {
+                string sf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PulsePro\session.txt");
+                if (File.Exists(sf)) File.Delete(sf);
+            }
+            catch { }
+            try { if (_listener != null) _listener.Stop(); } catch { }
+            try { if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); } } catch { }
+            Application.Exit();
+        }
+
+        private static void StartClipboardWatcher()
+        {
+            _clipThread = new Thread(() =>
+            {
+                while (_running)
+                {
+                    try
+                    {
+                        if (!_clipPaused && Clipboard.ContainsText())
+                        {
+                            string txt = Clipboard.GetText();
+                            if (!string.IsNullOrEmpty(txt) && txt != _lastClipText && txt.Length <= 50000)
+                            {
+                                string trimmed = txt.Trim();
+                                if (trimmed.Length > 0)
+                                {
+                                    _lastClipText = txt;
+                                    lock (_clipLock)
+                                    {
+                                        // Move existing duplicate to top (preserving pin)
+                                        ClipEntry existing = _clips.FirstOrDefault(c => c.text == txt);
+                                        if (existing != null)
+                                        {
+                                            _clips.Remove(existing);
+                                            existing.timestamp = DateTime.Now.ToString("HH:mm:ss");
+                                            _clips.Insert(0, existing);
+                                        }
+                                        else
+                                        {
+                                            _clips.Insert(0, new ClipEntry
+                                            {
+                                                id = Guid.NewGuid().ToString("N").Substring(0, 10),
+                                                text = txt,
+                                                timestamp = DateTime.Now.ToString("HH:mm:ss"),
+                                                pinned = false,
+                                                length = txt.Length
+                                            });
+                                        }
+                                        // Keep pinned + newest 60
+                                        if (_clips.Count > 60)
+                                        {
+                                            for (int i = _clips.Count - 1; i >= 0 && _clips.Count > 60; i--)
+                                            {
+                                                if (!_clips[i].pinned) _clips.RemoveAt(i);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                    Thread.Sleep(1200);
+                }
+            });
+            _clipThread.SetApartmentState(ApartmentState.STA);
+            _clipThread.IsBackground = true;
+            _clipThread.Start();
+        }
+
+        private static void StartServer()
+        {
+            _listener = new HttpListener();
+            _listener.Prefixes.Add("http://127.0.0.1:" + _port + "/");
+            _listener.Start();
+
+            _serverThread = new Thread(() =>
+            {
+                while (_running)
+                {
+                    try
+                    {
+                        var ctx = _listener.GetContext();
+                        ThreadPool.QueueUserWorkItem(o => HandleRequest((HttpListenerContext)o), ctx);
+                    }
+                    catch
+                    {
+                        if (!_running) break;
+                    }
+                }
+            });
+            _serverThread.IsBackground = true;
+            _serverThread.Start();
+        }
+
+        private static void HandleRequest(HttpListenerContext ctx)
+        {
+            var req = ctx.Request;
+            var res = ctx.Response;
+            try
+            {
+                res.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate");
+                res.Headers.Add("X-Content-Type-Options", "nosniff");
+
+                string path = req.Url.AbsolutePath;
+
+                // Validate Host header against loopback
+                string host = (req.UserHostName ?? "").ToLowerInvariant();
+                if (!host.StartsWith("127.0.0.1:") && host != "127.0.0.1")
+                {
+                    SendJson(res, 403, new Dictionary<string, object> { { "error", "Forbidden host" } });
+                    return;
+                }
+
+                if (path == "/favicon.ico")
+                {
+                    byte[] icoBytes = GetEmbeddedOrDiskIco();
+                    if (icoBytes != null)
+                    {
+                        res.StatusCode = 200;
+                        res.ContentType = "image/x-icon";
+                        res.ContentLength64 = icoBytes.Length;
+                        using (var os = res.OutputStream) os.Write(icoBytes, 0, icoBytes.Length);
+                        return;
+                    }
+                }
+                if (path == "/favicon.png")
+                {
+                    byte[] pngBytes = GetEmbeddedOrDiskPng();
+                    if (pngBytes != null)
+                    {
+                        res.StatusCode = 200;
+                        res.ContentType = "image/png";
+                        res.ContentLength64 = pngBytes.Length;
+                        using (var os = res.OutputStream) os.Write(pngBytes, 0, pngBytes.Length);
+                        return;
+                    }
+                }
+
+                if (path == "/" || path == "/index.html")
+                {
+                    string qToken = req.QueryString["t"] ?? "";
+                    if (qToken != _token)
+                    {
+                        SendText(res, 403, "text/plain", "Unauthorized. Open Pulse from the app shortcut or system tray.");
+                        return;
+                    }
+                    string indexPath = Path.Combine(_uiDir, "index.html");
+                    string html = null;
+                    if (File.Exists(indexPath))
+                    {
+                        html = File.ReadAllText(indexPath, Encoding.UTF8);
+                    }
+                    else
+                    {
+                        using (var rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.index.html"))
+                        {
+                            if (rs != null)
+                            {
+                                using (var sr = new StreamReader(rs, Encoding.UTF8)) html = sr.ReadToEnd();
+                            }
+                        }
+                    }
+                    if (html == null)
+                    {
+                        SendText(res, 404, "text/plain", "UI resource missing.");
+                        return;
+                    }
+                    html = html.Replace("__PULSE_TOKEN__", _token);
+                    SendText(res, 200, "text/html; charset=utf-8", html);
+                    return;
+                }
+
+                if (path.StartsWith("/api/"))
+                {
+                    string hToken = req.Headers["X-Pulse-Token"] ?? "";
+                    if (hToken != _token)
+                    {
+                        SendJson(res, 403, new Dictionary<string, object> { { "error", "Invalid session token" } });
+                        return;
+                    }
+                    _lastHeartbeat = DateTime.UtcNow;
+                    RouteApi(req, res, path);
+                    return;
+                }
+
+                SendText(res, 404, "text/plain", "Not found");
+            }
+            catch (Exception ex)
+            {
+                try { SendJson(res, 500, new Dictionary<string, object> { { "error", ex.Message } }); } catch { }
+            }
+        }
+
+        private static Dictionary<string, object> ReadBody(HttpListenerRequest req)
+        {
+            if (!req.HasEntityBody) return new Dictionary<string, object>();
+            using (var reader = new StreamReader(req.InputStream, Encoding.UTF8))
+            {
+                string s = reader.ReadToEnd();
+                if (string.IsNullOrWhiteSpace(s)) return new Dictionary<string, object>();
+                return _json.Deserialize<Dictionary<string, object>>(s) ?? new Dictionary<string, object>();
+            }
+        }
+
+        private static string GetStr(Dictionary<string, object> d, string k, string def = "")
+        {
+            object v;
+            if (d != null && d.TryGetValue(k, out v) && v != null) return v.ToString();
+            return def;
+        }
+
+        private static int GetInt(Dictionary<string, object> d, string k, int def = 0)
+        {
+            object v;
+            if (d != null && d.TryGetValue(k, out v) && v != null)
+            {
+                int i;
+                if (int.TryParse(v.ToString(), out i)) return i;
+            }
+            return def;
+        }
+
+        private static void RouteApi(HttpListenerRequest req, HttpListenerResponse res, string path)
+        {
+            if (path == "/api/metrics" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, GetMetrics());
+                return;
+            }
+            if (path == "/api/processes" && req.HttpMethod == "GET")
+            {
+                string sort = req.QueryString["sort"] ?? "ram";
+                string q = (req.QueryString["q"] ?? "").Trim();
+                SendJson(res, 200, GetProcesses(sort, q));
+                return;
+            }
+            if (path == "/api/process/kill" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                int pid = GetInt(body, "pid", -1);
+                SendJson(res, 200, KillProcess(pid));
+                return;
+            }
+            if (path == "/api/process/reveal" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string p = GetStr(body, "path", "");
+                if (string.IsNullOrEmpty(p) || (!File.Exists(p) && !Directory.Exists(p)))
+                {
+                    SendJson(res, 400, new Dictionary<string, object> { { "ok", false }, { "message", "Path not found." } });
+                    return;
+                }
+                if (File.Exists(p))
+                    Process.Start("explorer.exe", "/select,\"" + p + "\"");
+                else
+                    Process.Start("explorer.exe", "\"" + p + "\"");
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                return;
+            }
+            if (path == "/api/ports" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, GetNetworkPorts());
+                return;
+            }
+            if (path == "/api/disk/targets" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, GetDiskTargets());
+                return;
+            }
+            if (path == "/api/disk/scan" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string target = GetStr(body, "path", "");
+                if (string.IsNullOrEmpty(target) || !Directory.Exists(target))
+                {
+                    SendJson(res, 400, new Dictionary<string, object> { { "ok", false }, { "message", "Directory does not exist." } });
+                    return;
+                }
+                StartDiskScan(target);
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true }, { "started", true } });
+                return;
+            }
+            if (path == "/api/disk/status" && req.HttpMethod == "GET")
+            {
+                lock (_scanLock)
+                {
+                    SendJson(res, 200, new Dictionary<string, object>
+                    {
+                        { "running", _scanRunning },
+                        { "progress", _scanProgress },
+                        { "result", _lastScanResult }
+                    });
+                }
+                return;
+            }
+            if (path == "/api/disk/recycle" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string filePath = GetStr(body, "path", "");
+                SendJson(res, 200, MoveToRecycleBin(filePath));
+                return;
+            }
+            if (path == "/api/cleanup/info" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, GetCleanupInfo());
+                return;
+            }
+            if (path == "/api/cleanup/temp" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, CleanTempFolder());
+                return;
+            }
+            if (path == "/api/cleanup/recyclebin" && req.HttpMethod == "POST")
+            {
+                try
+                {
+                    uint r = Native.SHEmptyRecycleBin(IntPtr.Zero, null, Native.SHERB_NOCONFIRMATION | Native.SHERB_NOPROGRESSUI | Native.SHERB_NOSOUND);
+                    SendJson(res, 200, new Dictionary<string, object> { { "ok", r == 0 || r == 0x8000FFFF }, { "message", r == 0 ? "Recycle Bin emptied." : "Recycle Bin is already empty." } });
+                }
+                catch (Exception ex)
+                {
+                    SendJson(res, 500, new Dictionary<string, object> { { "ok", false }, { "message", ex.Message } });
+                }
+                return;
+            }
+            if (path == "/api/actions/flushdns" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, FlushDns());
+                return;
+            }
+            if (path == "/api/actions/summary" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, new Dictionary<string, object> { { "summary", BuildSystemSummaryText() } });
+                return;
+            }
+            if (path == "/api/clipboard" && req.HttpMethod == "GET")
+            {
+                lock (_clipLock)
+                {
+                    SendJson(res, 200, new Dictionary<string, object>
+                    {
+                        { "paused", _clipPaused },
+                        { "items", _clips.ToList() }
+                    });
+                }
+                return;
+            }
+            if (path == "/api/clipboard/pause" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                bool p = false;
+                object pv;
+                if (body.TryGetValue("paused", out pv) && pv is bool) p = (bool)pv;
+                else p = !_clipPaused;
+                _clipPaused = p;
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true }, { "paused", _clipPaused } });
+                return;
+            }
+            if (path == "/api/clipboard/copy" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string id = GetStr(body, "id", "");
+                string text = null;
+                lock (_clipLock)
+                {
+                    var item = _clips.FirstOrDefault(c => c.id == id);
+                    if (item != null) text = item.text;
+                }
+                if (text == null)
+                {
+                    SendJson(res, 404, new Dictionary<string, object> { { "ok", false } });
+                    return;
+                }
+                SetClipboardTextSta(text);
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                return;
+            }
+            if (path == "/api/clipboard/pin" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string id = GetStr(body, "id", "");
+                lock (_clipLock)
+                {
+                    var item = _clips.FirstOrDefault(c => c.id == id);
+                    if (item != null) item.pinned = !item.pinned;
+                }
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                return;
+            }
+            if (path == "/api/clipboard/delete" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string id = GetStr(body, "id", "");
+                lock (_clipLock)
+                {
+                    _clips.RemoveAll(c => c.id == id);
+                }
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                return;
+            }
+            if (path == "/api/clipboard/clear" && req.HttpMethod == "POST")
+            {
+                lock (_clipLock)
+                {
+                    _clips.RemoveAll(c => !c.pinned);
+                }
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                return;
+            }
+            if (path == "/api/quit" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(150); if (_headless) { _running = false; try { _listener.Stop(); } catch { } } else Shutdown(); });
+                return;
+            }
+
+            // ---- Pulse 2.0 Advanced Controls ----
+            if (path == "/api/controls/state" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, new Dictionary<string, object>
+                {
+                    { "isAdmin", Controls.IsElevated() },
+                    { "audio", Controls.GetAudio() },
+                    { "brightness", Controls.GetBrightness() },
+                    { "caffeine", Controls.GetCaffeine() },
+                    { "powerPlans", Controls.GetPowerPlans()["plans"] }
+                });
+                return;
+            }
+            if (path == "/api/controls/audio" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                int? vol = null;
+                bool? muted = null;
+                object v;
+                if (body.TryGetValue("volume", out v) && v != null) { int vi; if (int.TryParse(v.ToString(), out vi)) vol = vi; }
+                if (body.TryGetValue("muted", out v) && v is bool) muted = (bool)v;
+                SendJson(res, 200, Controls.SetAudio(vol, muted));
+                return;
+            }
+            if (path == "/api/controls/brightness" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                int lvl = GetInt(body, "brightness", 100);
+                SendJson(res, 200, Controls.SetBrightness(lvl));
+                return;
+            }
+            if (path == "/api/controls/caffeine" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                bool active = false;
+                object av;
+                if (body.TryGetValue("active", out av) && av is bool) active = (bool)av;
+                int mins = GetInt(body, "minutes", 0);
+                SendJson(res, 200, Controls.SetCaffeine(active, mins));
+                return;
+            }
+            if (path == "/api/controls/powerplan" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Controls.SetPowerPlan(GetStr(body, "guid", "")));
+                return;
+            }
+            if (path == "/api/controls/action" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Controls.SystemAction(GetStr(body, "action", "")));
+                return;
+            }
+            if (path == "/api/controls/elevate" && req.HttpMethod == "POST")
+            {
+                var r = Controls.RelaunchElevated();
+                SendJson(res, 200, r);
+                if (r.ContainsKey("ok") && (bool)r["ok"])
+                    ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(400); Shutdown(); });
+                return;
+            }
+            if (path == "/api/memory/optimize" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, Controls.OptimizeMemory());
+                return;
+            }
+            if (path == "/api/network/pings" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, new Dictionary<string, object> { { "pings", Controls.GetPings() } });
+                return;
+            }
+            if (path == "/api/process/details" && req.HttpMethod == "GET")
+            {
+                int pid = 0;
+                int.TryParse(req.QueryString["pid"] ?? "0", out pid);
+                SendJson(res, 200, Controls.GetProcessDetails(pid));
+                return;
+            }
+            if (path == "/api/process/priority" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Controls.SetProcessPriority(GetInt(body, "pid", -1), GetStr(body, "priority", "normal")));
+                return;
+            }
+            if (path == "/api/process/suspend" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                bool suspend = true;
+                object sv;
+                if (body.TryGetValue("suspend", out sv) && sv is bool) suspend = (bool)sv;
+                SendJson(res, 200, Controls.SuspendResumeProcess(GetInt(body, "pid", -1), suspend));
+                return;
+            }
+            if (path == "/api/process/killtree" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Controls.KillProcessTree(GetInt(body, "pid", -1)));
+                return;
+            }
+            if (path == "/api/startup" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Controls.GetStartupApps());
+                return;
+            }
+            if (path == "/api/startup/toggle" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                bool enable = true;
+                object ev;
+                if (body.TryGetValue("enable", out ev) && ev is bool) enable = (bool)ev;
+                SendJson(res, 200, Controls.ToggleStartupApp(GetStr(body, "scope", "HKCU"), GetStr(body, "keyName", ""), enable));
+                return;
+            }
+            if (path == "/api/services" && req.HttpMethod == "GET")
+            {
+                string q = (req.QueryString["q"] ?? "").Trim();
+                string st = (req.QueryString["state"] ?? "ALL").Trim();
+                SendJson(res, 200, Controls.GetServices(q, st));
+                return;
+            }
+            if (path == "/api/services/control" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Controls.ControlService(GetStr(body, "name", ""), GetStr(body, "action", "")));
+                return;
+            }
+            if (path == "/api/disk/dups/scan" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                string target = GetStr(body, "path", "");
+                if (string.IsNullOrEmpty(target) || !Directory.Exists(target))
+                {
+                    SendJson(res, 400, new Dictionary<string, object> { { "ok", false }, { "message", "Directory does not exist." } });
+                    return;
+                }
+                Controls.StartDuplicateScan(target);
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true } });
+                return;
+            }
+            if (path == "/api/disk/dups/status" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Controls.GetDuplicateStatus());
+                return;
+            }
+
+            // ---- Fun & Performance Lab ----
+            if (path == "/api/perf/specs" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, FunAndPerf.GetHardwareSpecs());
+                return;
+            }
+            if (path == "/api/perf/mode" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, FunAndPerf.SetMode(GetStr(body, "mode", "normal")));
+                return;
+            }
+            if (path == "/api/cpu/state" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, CpuControl.GetState());
+                return;
+            }
+            if (path == "/api/cpu/overlay" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, CpuControl.SetOverlay(GetStr(body, "overlay", "balanced")));
+                return;
+            }
+            if (path == "/api/cpu/set" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, CpuControl.SetSetting(GetStr(body, "target", "ac"), GetStr(body, "key", ""), GetInt(body, "value", 0)));
+                return;
+            }
+            if (path == "/api/cpu/preset" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, CpuControl.ApplyPreset(GetStr(body, "target", "ac"), GetStr(body, "preset", "balanced")));
+                return;
+            }
+            if (path == "/api/cpu/restore" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, CpuControl.RestoreBackup());
+                return;
+            }
+            if (path == "/api/cpu/open-oem" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, CpuControl.OpenOemApp());
+                return;
+            }
+            if (path == "/api/perf/dnsrace" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, FunAndPerf.RunDnsRace());
+                return;
+            }
+            if (path == "/api/perf/bench/start" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, FunAndPerf.StartBenchmark(GetStr(body, "kind", "all")));
+                return;
+            }
+            if (path == "/api/perf/bench/status" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, FunAndPerf.GetBenchmarkStatus());
+                return;
+            }
+            if (path == "/api/fun/voices" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, FunAndPerf.GetVoices());
+                return;
+            }
+            if (path == "/api/fun/speak" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, FunAndPerf.SpeakText(GetStr(body, "text", ""), GetInt(body, "rate", 0), GetStr(body, "voice", "")));
+                return;
+            }
+            if (path == "/api/fun/speak/stop" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, FunAndPerf.StopSpeech());
+                return;
+            }
+            if (path == "/api/fun/beep" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, FunAndPerf.SystemBeep(GetStr(body, "kind", "chime")));
+                return;
+            }
+
+            // ---- Pulse ULTRA (Process Lasso / System Informer / HWiNFO64 / File Locksmith) ----
+            if (path == "/api/ultra/probalance" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Ultra.GetProBalanceState());
+                return;
+            }
+            if (path == "/api/ultra/probalance" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                bool en = false;
+                object ev;
+                if (body.TryGetValue("enabled", out ev) && ev is bool) en = (bool)ev;
+                double thr = 25.0;
+                object tv;
+                if (body.TryGetValue("thresholdPct", out tv) && tv != null) double.TryParse(tv.ToString(), out thr);
+                SendJson(res, 200, Ultra.SetProBalance(en, thr));
+                return;
+            }
+            if (path == "/api/process/affinity" && req.HttpMethod == "GET")
+            {
+                int pid = 0; int.TryParse(req.QueryString["pid"] ?? "0", out pid);
+                SendJson(res, 200, Ultra.GetProcessAffinity(pid));
+                return;
+            }
+            if (path == "/api/process/affinity" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                long mask = 0;
+                object mv;
+                if (body.TryGetValue("mask", out mv) && mv != null) long.TryParse(mv.ToString(), out mask);
+                SendJson(res, 200, Ultra.SetProcessAffinity(GetInt(body, "pid", -1), mask));
+                return;
+            }
+            if (path == "/api/process/security" && req.HttpMethod == "GET")
+            {
+                int pid = 0; int.TryParse(req.QueryString["pid"] ?? "0", out pid);
+                SendJson(res, 200, Ultra.GetProcessSecurity(pid));
+                return;
+            }
+            if (path == "/api/ultra/filelocks" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Ultra.FindFileLocks(GetStr(body, "path", "")));
+                return;
+            }
+            if (path == "/api/ultra/events" && req.HttpMethod == "GET")
+            {
+                string log = req.QueryString["log"] ?? "Application";
+                SendJson(res, 200, Ultra.GetRecentEvents(log));
+                return;
+            }
+            if (path == "/api/ultra/hosts" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Ultra.GetHostsFile());
+                return;
+            }
+            if (path == "/api/ultra/winget/scan" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, Ultra.StartWingetScan());
+                return;
+            }
+            if (path == "/api/ultra/winget/status" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Ultra.GetWingetStatus());
+                return;
+            }
+            if (path == "/api/ultra/export/csv" && req.HttpMethod == "GET")
+            {
+                string csv = Ultra.BuildCsvReport();
+                res.Headers.Add("Content-Disposition", "attachment; filename=\"pulse-telemetry.csv\"");
+                SendText(res, 200, "text/csv; charset=utf-8", csv);
+                return;
+            }
+            if (path == "/api/ultra/history" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Ultra.GetHistorySummary());
+                return;
+            }
+            if (path == "/api/snapshot" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, new Dictionary<string, object>
+                {
+                    { "metrics", GetMetrics() },
+                    { "kernel", Ultra.GetKernelPerf() },
+                    { "proBalance", Ultra.GetProBalanceState() }
+                });
+                return;
+            }
+
+            // ---- Universal Laptop Suite (Portable.cs) ----
+            if (path == "/api/laptop/health" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Portable.GetLaptopHealthAudit());
+                return;
+            }
+            if (path == "/api/laptop/battery" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Portable.GetBatteryHealth());
+                return;
+            }
+            if (path == "/api/laptop/gpu" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Portable.GetGpuTelemetry());
+                return;
+            }
+            if (path == "/api/laptop/wifi" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Portable.GetWifiInfo());
+                return;
+            }
+            if (path == "/api/laptop/report" && req.HttpMethod == "GET")
+            {
+                string rep = Portable.BuildHtmlReport();
+                res.Headers.Add("Content-Disposition", "attachment; filename=\"pulse-laptop-report-" + Environment.MachineName + ".html\"");
+                SendText(res, 200, "text/html; charset=utf-8", rep);
+                return;
+            }
+            if (path == "/api/laptop/report/open" && req.HttpMethod == "POST")
+            {
+                string pth = Path.Combine(Path.GetTempPath(), "pulse-laptop-report-" + Environment.MachineName + ".html");
+                File.WriteAllText(pth, Portable.BuildHtmlReport(), Encoding.UTF8);
+                Process.Start(new ProcessStartInfo(pth) { UseShellExecute = true });
+                SendJson(res, 200, new Dictionary<string, object> { { "ok", true }, { "path", pth }, { "message", "Report opened in browser!" } });
+                return;
+            }
+            if (path == "/api/net/traceroute" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Portable.QuickTraceroute(GetStr(body, "host", "1.1.1.1")));
+                return;
+            }
+            if (path == "/api/net/httpcheck" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, Portable.CheckHttpEndpoint(GetStr(body, "url", "")));
+                return;
+            }
+            if (path == "/api/net/wifiprofiles" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Portable.GetSavedWifiProfiles());
+                return;
+            }
+            if (path == "/api/portable/info" && req.HttpMethod == "GET")
+            {
+                bool hasEmbeddedUi = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceNames().Contains("Pulse.index.html");
+                SendJson(res, 200, new Dictionary<string, object>
+                {
+                    { "exePath", Application.ExecutablePath },
+                    { "singleFileReady", hasEmbeddedUi },
+                    { "arch", Environment.Is64BitProcess ? "64-bit" : "32-bit" },
+                    { "os64", Environment.Is64BitOperatingSystem },
+                    { "osVersion", Environment.OSVersion.VersionString },
+                    { "machine", Environment.MachineName }
+                });
+                return;
+            }
+            if (path == "/api/sensors" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Sensors.GetLiveSensors());
+                return;
+            }
+
+            SendJson(res, 404, new Dictionary<string, object> { { "error", "Unknown API route" } });
+        }
+
+        private static void SetClipboardTextSta(string text)
+        {
+            Exception err = null;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    _lastClipText = text;
+                    Clipboard.SetText(text);
+                }
+                catch (Exception ex) { err = ex; }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join(2000);
+            if (err != null) throw err;
+        }
+
+        private static double SampleCpuPercent()
+        {
+            Native.FILETIME idle, kernel, user;
+            if (!Native.GetSystemTimes(out idle, out kernel, out user)) return 0;
+
+            ulong i = idle.ToUInt64();
+            ulong k = kernel.ToUInt64();
+            ulong u = user.ToUInt64();
+
+            lock (_metricsLock)
+            {
+                if (!_hasCpuPrev)
+                {
+                    _prevIdle = i; _prevKernel = k; _prevUser = u;
+                    _hasCpuPrev = true;
+                    return 0;
+                }
+                ulong idleD = i - _prevIdle;
+                ulong sysD = (k - _prevKernel) + (u - _prevUser);
+                _prevIdle = i; _prevKernel = k; _prevUser = u;
+                if (sysD == 0) return 0;
+                double pct = (double)(sysD - idleD) / sysD * 100.0;
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                return Math.Round(pct, 1);
+            }
+        }
+
+        private static double[] SampleNetBytesPerSec()
+        {
+            long recv = 0, sent = 0;
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                    var stats = ni.GetIPv4Statistics();
+                    recv += stats.BytesReceived;
+                    sent += stats.BytesSent;
+                }
+            }
+            catch { }
+
+            lock (_metricsLock)
+            {
+                DateTime now = DateTime.UtcNow;
+                if (_prevNetTime == DateTime.MinValue)
+                {
+                    _prevBytesRecv = recv; _prevBytesSent = sent; _prevNetTime = now;
+                    return new double[] { 0, 0 };
+                }
+                double dt = (now - _prevNetTime).TotalSeconds;
+                if (dt < 0.1) return new double[] { 0, 0 };
+                double rRate = (recv >= _prevBytesRecv) ? (recv - _prevBytesRecv) / dt : 0;
+                double sRate = (sent >= _prevBytesSent) ? (sent - _prevBytesSent) / dt : 0;
+                _prevBytesRecv = recv; _prevBytesSent = sent; _prevNetTime = now;
+                return new double[] { Math.Round(rRate, 0), Math.Round(sRate, 0) };
+            }
+        }
+
+        private static Dictionary<string, object> GetMetrics()
+        {
+            double cpu = SampleCpuPercent();
+            var mem = new Native.MEMORYSTATUSEX();
+            Native.GlobalMemoryStatusEx(mem);
+            double memTotalGb = Math.Round(mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0), 2);
+            double memUsedGb = Math.Round((mem.ullTotalPhys - mem.ullAvailPhys) / (1024.0 * 1024.0 * 1024.0), 2);
+            double memPct = mem.dwMemoryLoad;
+
+            double[] net = SampleNetBytesPerSec();
+
+            var drives = new List<Dictionary<string, object>>();
+            try
+            {
+                foreach (var d in DriveInfo.GetDrives())
+                {
+                    if (!d.IsReady || d.DriveType != DriveType.Fixed) continue;
+                    double tot = Math.Round(d.TotalSize / (1024.0 * 1024.0 * 1024.0), 1);
+                    double free = Math.Round(d.AvailableFreeSpace / (1024.0 * 1024.0 * 1024.0), 1);
+                    double used = Math.Round(tot - free, 1);
+                    double pct = tot > 0 ? Math.Round(used / tot * 100.0, 1) : 0;
+                    drives.Add(new Dictionary<string, object>
+                    {
+                        { "name", d.Name.TrimEnd('\\') },
+                        { "label", string.IsNullOrEmpty(d.VolumeLabel) ? "Local Disk" : d.VolumeLabel },
+                        { "totalGb", tot },
+                        { "usedGb", used },
+                        { "freeGb", free },
+                        { "pct", pct }
+                    });
+                }
+            }
+            catch { }
+
+            var ps = SystemInformation.PowerStatus;
+            bool hasBattery = (ps.BatteryChargeStatus != BatteryChargeStatus.NoSystemBattery && ps.BatteryChargeStatus != BatteryChargeStatus.Unknown);
+            int batteryPct = hasBattery ? (int)Math.Round(ps.BatteryLifePercent * 100) : -1;
+            bool charging = ps.PowerLineStatus == PowerLineStatus.Online;
+
+            ulong uptimeMs = Native.GetTickCount64();
+            TimeSpan up = TimeSpan.FromMilliseconds(uptimeMs);
+            string uptimeStr = string.Format("{0}d {1}h {2}m", (int)up.TotalDays, up.Hours, up.Minutes);
+            if ((int)up.TotalDays == 0) uptimeStr = string.Format("{0}h {1}m", up.Hours, up.Minutes);
+
+            int procCount = 0;
+            try { procCount = Process.GetProcesses().Length; } catch { }
+
+            string localIp = "Unavailable";
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                        {
+                            localIp = ua.Address.ToString();
+                            break;
+                        }
+                    }
+                    if (localIp != "Unavailable") break;
+                }
+            }
+            catch { }
+
+            var kernel = Ultra.GetKernelPerf();
+            var sensors = Sensors.GetLiveSensors();
+            Ultra.RecordSample(cpu, memPct, memUsedGb, net[0], net[1], procCount, batteryPct);
+
+            return new Dictionary<string, object>
+            {
+                { "host", Environment.MachineName },
+                { "user", Environment.UserName },
+                { "cpuName", _cpuName },
+                { "cores", Environment.ProcessorCount },
+                { "coreLoads", Controls.SamplePerCoreCpu() },
+                { "os", Environment.OSVersion.VersionString },
+                { "uptime", uptimeStr },
+                { "processCount", procCount },
+                { "cpuPct", cpu },
+                { "memPct", memPct },
+                { "memUsedGb", memUsedGb },
+                { "memTotalGb", memTotalGb },
+                { "memAvailGb", Math.Round(memTotalGb - memUsedGb, 2) },
+                { "netDownBps", net[0] },
+                { "netUpBps", net[1] },
+                { "localIp", localIp },
+                { "hasBattery", hasBattery },
+                { "batteryPct", batteryPct },
+                { "charging", charging },
+                { "drives", drives },
+                { "clipCount", GetClipCount() },
+                { "isAdmin", Controls.IsElevated() },
+                { "caffeine", Controls.GetCaffeine() },
+                { "perfMode", FunAndPerf.CurrentMode },
+                { "kernel", kernel },
+                { "sensors", sensors },
+                { "proBalance", Ultra.GetProBalanceState() }
+            };
+        }
+
+        private static int GetClipCount()
+        {
+            lock (_clipLock) return _clips.Count;
+        }
+
+        private static Dictionary<string, object> GetProcesses(string sort, string filter)
+        {
+            var list = new List<Dictionary<string, object>>();
+            DateTime now = DateTime.UtcNow;
+            var newSamples = new Dictionary<int, ProcCpuSample>();
+            var procs = Process.GetProcesses();
+            int cores = Math.Max(1, Environment.ProcessorCount);
+
+            Dictionary<int, ProcCpuSample> oldSamples;
+            lock (_metricsLock) oldSamples = _prevProcSamples;
+
+            foreach (var p in procs)
+            {
+                try
+                {
+                    int pid = p.Id;
+                    if (pid == 0) continue;
+                    string name = p.ProcessName;
+                    long memBytes = 0;
+                    try { memBytes = p.WorkingSet64; } catch { }
+                    double memMb = Math.Round(memBytes / (1024.0 * 1024.0), 1);
+
+                    double cpuPct = 0;
+                    try
+                    {
+                        double totalMs = p.TotalProcessorTime.TotalMilliseconds;
+                        newSamples[pid] = new ProcCpuSample { TotalMs = totalMs, Time = now };
+                        ProcCpuSample prev;
+                        if (oldSamples.TryGetValue(pid, out prev))
+                        {
+                            double dtMs = (now - prev.Time).TotalMilliseconds;
+                            if (dtMs > 100 && totalMs >= prev.TotalMs)
+                            {
+                                cpuPct = (totalMs - prev.TotalMs) / (dtMs * cores) * 100.0;
+                                if (cpuPct > 100) cpuPct = 100;
+                            }
+                        }
+                    }
+                    catch { }
+
+                    if (!string.IsNullOrEmpty(filter))
+                    {
+                        if (name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 && pid.ToString().IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                    }
+
+                    string exePath = "";
+                    try { exePath = p.MainModule.FileName; } catch { }
+
+                    int threads = 0;
+                    try { threads = p.Threads.Count; } catch { }
+
+                    string started = "";
+                    try { started = p.StartTime.ToString("HH:mm"); } catch { }
+
+                    string title = "";
+                    try { title = p.MainWindowTitle ?? ""; } catch { }
+
+                    list.Add(new Dictionary<string, object>
+                    {
+                        { "pid", pid },
+                        { "name", name },
+                        { "title", title },
+                        { "memMb", memMb },
+                        { "cpuPct", Math.Round(cpuPct, 1) },
+                        { "threads", threads },
+                        { "started", started },
+                        { "path", exePath },
+                        { "isProtected", _protectedProcs.Contains(name) },
+                        { "suspended", Controls.IsSuspendedByPulse(pid) }
+                    });
+                }
+                catch { }
+                finally { try { p.Dispose(); } catch { } }
+            }
+
+            lock (_metricsLock) _prevProcSamples = newSamples;
+
+            IEnumerable<Dictionary<string, object>> ordered;
+            if (sort == "cpu")
+                ordered = list.OrderByDescending(d => (double)d["cpuPct"]).ThenByDescending(d => (double)d["memMb"]);
+            else if (sort == "name")
+                ordered = list.OrderBy(d => d["name"].ToString(), StringComparer.OrdinalIgnoreCase);
+            else if (sort == "pid")
+                ordered = list.OrderBy(d => (int)d["pid"]);
+            else
+                ordered = list.OrderByDescending(d => (double)d["memMb"]).ThenByDescending(d => (double)d["cpuPct"]);
+
+            var top = ordered.Take(80).ToList();
+            return new Dictionary<string, object>
+            {
+                { "totalCount", procs.Length },
+                { "shownCount", top.Count },
+                { "items", top }
+            };
+        }
+
+        private static Dictionary<string, object> KillProcess(int pid)
+        {
+            if (pid <= 4)
+                return new Dictionary<string, object> { { "ok", false }, { "message", "Cannot terminate critical system process." } };
+            if (pid == Process.GetCurrentProcess().Id)
+                return new Dictionary<string, object> { { "ok", false }, { "message", "Use Quit Pulse in the menu to close Pulse." } };
+
+            try
+            {
+                using (var p = Process.GetProcessById(pid))
+                {
+                    if (_protectedProcs.Contains(p.ProcessName))
+                        return new Dictionary<string, object> { { "ok", false }, { "message", p.ProcessName + " is a protected Windows process." } };
+                    string name = p.ProcessName;
+                    p.Kill();
+                    return new Dictionary<string, object> { { "ok", true }, { "message", "Terminated " + name + " (PID " + pid + ")." } };
+                }
+            }
+            catch (Exception ex)
+            {
+                return new Dictionary<string, object> { { "ok", false }, { "message", "Failed: " + ex.Message } };
+            }
+        }
+
+        private static Dictionary<string, object> GetNetworkPorts()
+        {
+            var pidNames = new Dictionary<int, string>();
+            foreach (var p in Process.GetProcesses())
+            {
+                try { pidNames[p.Id] = p.ProcessName; } catch { }
+                finally { try { p.Dispose(); } catch { } }
+            }
+
+            var items = new List<Dictionary<string, object>>();
+            try
+            {
+                var psi = new ProcessStartInfo("netstat.exe", "-ano -p TCP")
+                {
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(3000);
+                    var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    var seen = new HashSet<string>();
+                    foreach (var line in lines)
+                    {
+                        var parts = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length < 5 || parts[0] != "TCP") continue;
+                        string local = parts[1];
+                        string remote = parts[2];
+                        string state = parts[3];
+                        int pid;
+                        if (!int.TryParse(parts[4], out pid)) continue;
+                        if (state != "LISTENING" && state != "ESTABLISHED") continue;
+
+                        int colonIdx = local.LastIndexOf(':');
+                        int port = 0;
+                        string localAddr = local;
+                        if (colonIdx > 0)
+                        {
+                            localAddr = local.Substring(0, colonIdx);
+                            int.TryParse(local.Substring(colonIdx + 1), out port);
+                        }
+
+                        string key = state + "|" + local + "|" + pid;
+                        if (state == "LISTENING" && !seen.Add(key)) continue;
+
+                        string pname = pidNames.ContainsKey(pid) ? pidNames[pid] : "PID " + pid;
+                        items.Add(new Dictionary<string, object>
+                        {
+                            { "proto", "TCP" },
+                            { "localAddr", localAddr },
+                            { "port", port },
+                            { "remote", remote },
+                            { "state", state },
+                            { "pid", pid },
+                            { "process", pname },
+                            { "isProtected", _protectedProcs.Contains(pname) || pid == Process.GetCurrentProcess().Id }
+                        });
+                    }
+                }
+            }
+            catch { }
+
+            var ordered = items
+                .OrderBy(i => i["state"].ToString() == "LISTENING" ? 0 : 1)
+                .ThenBy(i => (int)i["port"])
+                .Take(120)
+                .ToList();
+
+            var adapters = new List<Dictionary<string, object>>();
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                    string ip = "";
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) { ip = ua.Address.ToString(); break; }
+                    adapters.Add(new Dictionary<string, object>
+                    {
+                        { "name", ni.Name },
+                        { "desc", ni.Description },
+                        { "speedMbps", Math.Round(ni.Speed / 1000000.0, 0) },
+                        { "ip", ip }
+                    });
+                }
+            }
+            catch { }
+
+            return new Dictionary<string, object>
+            {
+                { "adapters", adapters },
+                { "connections", ordered }
+            };
+        }
+
+        private static Dictionary<string, object> GetDiskTargets()
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var targets = new List<Dictionary<string, object>>
+            {
+                new Dictionary<string, object> { { "label", "Downloads" }, { "path", Path.Combine(home, "Downloads") } },
+                new Dictionary<string, object> { { "label", "Desktop" }, { "path", Environment.GetFolderPath(Environment.SpecialFolder.Desktop) } },
+                new Dictionary<string, object> { { "label", "Documents" }, { "path", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) } },
+                new Dictionary<string, object> { { "label", "Videos" }, { "path", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) } },
+                new Dictionary<string, object> { { "label", "Pictures" }, { "path", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) } },
+                new Dictionary<string, object> { { "label", "Temp Folder" }, { "path", Path.GetTempPath().TrimEnd('\\') } },
+                new Dictionary<string, object> { { "label", "Home Folder" }, { "path", home } }
+            };
+            targets = targets.Where(t => Directory.Exists(t["path"].ToString())).ToList();
+            return new Dictionary<string, object> { { "targets", targets } };
+        }
+
+        private static string CategorizeExt(string ext)
+        {
+            ext = (ext ?? "").ToLowerInvariant();
+            switch (ext)
+            {
+                case ".mp4": case ".mkv": case ".avi": case ".mov": case ".webm": case ".wmv": return "Video";
+                case ".jpg": case ".jpeg": case ".png": case ".gif": case ".webp": case ".bmp": case ".svg": case ".psd": case ".heic": return "Images";
+                case ".mp3": case ".wav": case ".flac": case ".m4a": case ".ogg": case ".aac": return "Audio";
+                case ".zip": case ".rar": case ".7z": case ".tar": case ".gz": case ".iso": return "Archives";
+                case ".exe": case ".msi": case ".msix": case ".appx": case ".dmg": return "Installers";
+                case ".pdf": case ".doc": case ".docx": case ".xls": case ".xlsx": case ".ppt": case ".pptx": case ".txt": case ".csv": return "Documents";
+                case ".cs": case ".js": case ".ts": case ".py": case ".json": case ".html": case ".css": case ".go": case ".rs": case ".cpp": case ".h": case ".java": case ".md": return "Code";
+                default: return "Other";
+            }
+        }
+
+        private static void StartDiskScan(string rootPath)
+        {
+            lock (_scanLock)
+            {
+                if (_scanRunning) return;
+                _scanRunning = true;
+                _scanProgress = "Scanning " + rootPath + "...";
+            }
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var sw = Stopwatch.StartNew();
+                    long totalBytes = 0;
+                    int fileCount = 0;
+                    int dirCount = 0;
+                    var catBytes = new Dictionary<string, long>();
+                    var topSubBytes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                    var allTopFiles = new List<Dictionary<string, object>>();
+                    long minTrackSize = 0;
+
+                    string normRoot = Path.GetFullPath(rootPath).TrimEnd('\\');
+                    var stack = new Stack<string>();
+                    stack.Push(normRoot);
+
+                    while (stack.Count > 0 && sw.ElapsedMilliseconds < 25000)
+                    {
+                        string cur = stack.Pop();
+                        dirCount++;
+                        if (dirCount % 120 == 0)
+                        {
+                            lock (_scanLock) _scanProgress = string.Format("Scanned {0:n0} files ({1})...", fileCount, FormatBytes(totalBytes));
+                        }
+
+                        string bucketName = "(Root files)";
+                        if (!cur.Equals(normRoot, StringComparison.OrdinalIgnoreCase) && cur.Length > normRoot.Length + 1)
+                        {
+                            string rel = cur.Substring(normRoot.Length + 1);
+                            int sep = rel.IndexOf('\\');
+                            bucketName = sep > 0 ? rel.Substring(0, sep) : rel;
+                        }
+
+                        try
+                        {
+                            foreach (var file in Directory.GetFiles(cur))
+                            {
+                                try
+                                {
+                                    var fi = new FileInfo(file);
+                                    long sz = fi.Length;
+                                    totalBytes += sz;
+                                    fileCount++;
+
+                                    string cat = CategorizeExt(fi.Extension);
+                                    if (!catBytes.ContainsKey(cat)) catBytes[cat] = 0;
+                                    catBytes[cat] += sz;
+
+                                    if (!topSubBytes.ContainsKey(bucketName)) topSubBytes[bucketName] = 0;
+                                    topSubBytes[bucketName] += sz;
+
+                                    if (allTopFiles.Count < 60 || sz > minTrackSize)
+                                    {
+                                        allTopFiles.Add(new Dictionary<string, object>
+                                        {
+                                            { "name", fi.Name },
+                                            { "path", fi.FullName },
+                                            { "sizeBytes", sz },
+                                            { "sizeText", FormatBytes(sz) },
+                                            { "category", cat },
+                                            { "modified", fi.LastWriteTime.ToString("yyyy-MM-dd") }
+                                        });
+                                        if (allTopFiles.Count > 80)
+                                        {
+                                            allTopFiles = allTopFiles.OrderByDescending(f => (long)f["sizeBytes"]).Take(40).ToList();
+                                            minTrackSize = (long)allTopFiles[allTopFiles.Count - 1]["sizeBytes"];
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+
+                        try
+                        {
+                            foreach (var sub in Directory.GetDirectories(cur))
+                            {
+                                try
+                                {
+                                    var attr = File.GetAttributes(sub);
+                                    if ((attr & FileAttributes.ReparsePoint) != 0) continue; // skip junctions/symlinks
+                                    stack.Push(sub);
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    var categories = catBytes.OrderByDescending(kv => kv.Value).Select(kv => new Dictionary<string, object>
+                    {
+                        { "name", kv.Key },
+                        { "bytes", kv.Value },
+                        { "sizeText", FormatBytes(kv.Value) },
+                        { "pct", totalBytes > 0 ? Math.Round(kv.Value * 100.0 / totalBytes, 1) : 0 }
+                    }).ToList();
+
+                    var folders = topSubBytes.OrderByDescending(kv => kv.Value).Take(12).Select(kv => new Dictionary<string, object>
+                    {
+                        { "name", kv.Key },
+                        { "path", kv.Key == "(Root files)" ? normRoot : Path.Combine(normRoot, kv.Key) },
+                        { "bytes", kv.Value },
+                        { "sizeText", FormatBytes(kv.Value) },
+                        { "pct", totalBytes > 0 ? Math.Round(kv.Value * 100.0 / totalBytes, 1) : 0 }
+                    }).ToList();
+
+                    var biggest = allTopFiles.OrderByDescending(f => (long)f["sizeBytes"]).Take(25).ToList();
+
+                    var result = new Dictionary<string, object>
+                    {
+                        { "root", normRoot },
+                        { "totalBytes", totalBytes },
+                        { "totalText", FormatBytes(totalBytes) },
+                        { "fileCount", fileCount },
+                        { "dirCount", dirCount },
+                        { "elapsedMs", sw.ElapsedMilliseconds },
+                        { "truncated", stack.Count > 0 },
+                        { "categories", categories },
+                        { "folders", folders },
+                        { "files", biggest }
+                    };
+
+                    lock (_scanLock)
+                    {
+                        _lastScanResult = result;
+                        _scanRunning = false;
+                        _scanProgress = "Done";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    lock (_scanLock)
+                    {
+                        _scanRunning = false;
+                        _scanProgress = "Error: " + ex.Message;
+                    }
+                }
+            });
+        }
+
+        private static Dictionary<string, object> MoveToRecycleBin(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return new Dictionary<string, object> { { "ok", false }, { "message", "File does not exist." } };
+            try
+            {
+                string name = Path.GetFileName(path);
+                FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                return new Dictionary<string, object> { { "ok", true }, { "message", "Moved \"" + name + "\" to Recycle Bin." } };
+            }
+            catch (Exception ex)
+            {
+                return new Dictionary<string, object> { { "ok", false }, { "message", "Could not recycle file: " + ex.Message } };
+            }
+        }
+
+        private static Dictionary<string, object> GetCleanupInfo()
+        {
+            var rb = new Native.SHQUERYRBINFO();
+            rb.cbSize = Marshal.SizeOf(typeof(Native.SHQUERYRBINFO));
+            long rbSize = 0, rbItems = 0;
+            try
+            {
+                if (Native.SHQueryRecycleBin(null, ref rb) == 0)
+                {
+                    rbSize = rb.i64Size;
+                    rbItems = rb.i64NumItems;
+                }
+            }
+            catch { }
+
+            long tempSize = 0;
+            int tempFiles = 0;
+            string tempDir = Path.GetTempPath();
+            try
+            {
+                DateTime cutoff = DateTime.Now.AddHours(-24);
+                foreach (var f in Directory.GetFiles(tempDir, "*", System.IO.SearchOption.TopDirectoryOnly))
+                {
+                    try
+                    {
+                        var fi = new FileInfo(f);
+                        if (fi.LastWriteTime < cutoff) { tempSize += fi.Length; tempFiles++; }
+                    }
+                    catch { }
+                }
+                foreach (var d in Directory.GetDirectories(tempDir))
+                {
+                    try
+                    {
+                        foreach (var f in Directory.GetFiles(d, "*", System.IO.SearchOption.AllDirectories))
+                        {
+                            try
+                            {
+                                var fi = new FileInfo(f);
+                                if (fi.LastWriteTime < cutoff) { tempSize += fi.Length; tempFiles++; }
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
+            return new Dictionary<string, object>
+            {
+                { "recycleBytes", rbSize },
+                { "recycleText", FormatBytes(rbSize) },
+                { "recycleItems", rbItems },
+                { "tempBytes", tempSize },
+                { "tempText", FormatBytes(tempSize) },
+                { "tempFiles", tempFiles }
+            };
+        }
+
+        private static Dictionary<string, object> CleanTempFolder()
+        {
+            long freed = 0;
+            int deleted = 0, skipped = 0;
+            string tempDir = Path.GetTempPath();
+            DateTime cutoff = DateTime.Now.AddHours(-24);
+
+            try
+            {
+                foreach (var f in Directory.GetFiles(tempDir, "*", System.IO.SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        var fi = new FileInfo(f);
+                        if (fi.LastWriteTime >= cutoff) continue;
+                        long sz = fi.Length;
+                        fi.Delete();
+                        freed += sz;
+                        deleted++;
+                    }
+                    catch { skipped++; }
+                }
+            }
+            catch { }
+
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "freedBytes", freed },
+                { "freedText", FormatBytes(freed) },
+                { "deleted", deleted },
+                { "skipped", skipped },
+                { "message", string.Format("Cleaned {0} old temp files ({1} freed, {2} in use skipped).", deleted, FormatBytes(freed), skipped) }
+            };
+        }
+
+        private static Dictionary<string, object> FlushDns()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("ipconfig.exe", "/flushdns")
+                {
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string o = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3000);
+                    return new Dictionary<string, object> { { "ok", p.ExitCode == 0 }, { "message", "DNS Resolver Cache flushed successfully." } };
+                }
+            }
+            catch (Exception ex)
+            {
+                return new Dictionary<string, object> { { "ok", false }, { "message", ex.Message } };
+            }
+        }
+
+        private static string BuildSystemSummaryText()
+        {
+            var m = GetMetrics();
+            var sb = new StringBuilder();
+            sb.AppendLine("=== Pulse System Summary ===");
+            sb.AppendLine("Host: " + m["host"] + " (" + m["user"] + ")");
+            sb.AppendLine("CPU: " + m["cpuName"] + " (" + m["cores"] + " logical cores) — " + m["cpuPct"] + "%");
+            sb.AppendLine("RAM: " + m["memUsedGb"] + " / " + m["memTotalGb"] + " GB (" + m["memPct"] + "%)");
+            sb.AppendLine("Uptime: " + m["uptime"] + " | Processes: " + m["processCount"]);
+            sb.AppendLine("Local IP: " + m["localIp"]);
+            foreach (var d in (List<Dictionary<string, object>>)m["drives"])
+                sb.AppendLine("Disk " + d["name"] + ": " + d["usedGb"] + " / " + d["totalGb"] + " GB (" + d["pct"] + "%)");
+            return sb.ToString();
+        }
+
+        private static string FormatBytes(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+            double kb = bytes / 1024.0;
+            if (kb < 1024) return kb.ToString("0.0") + " KB";
+            double mb = kb / 1024.0;
+            if (mb < 1024) return mb.ToString("0.0") + " MB";
+            double gb = mb / 1024.0;
+            return gb.ToString("0.00") + " GB";
+        }
+
+        private static void SendJson(HttpListenerResponse res, int status, object payload)
+        {
+            string s = _json.Serialize(payload);
+            SendText(res, status, "application/json; charset=utf-8", s);
+        }
+
+        private static void SendText(HttpListenerResponse res, int status, string contentType, string content)
+        {
+            byte[] buf = Encoding.UTF8.GetBytes(content);
+            res.StatusCode = status;
+            res.ContentType = contentType;
+            res.ContentLength64 = buf.Length;
+            using (var os = res.OutputStream)
+            {
+                os.Write(buf, 0, buf.Length);
+            }
+        }
+    }
+}

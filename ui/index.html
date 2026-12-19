@@ -1,0 +1,3058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pulse SUITE — Universal Laptop Center</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png" />
+<link rel="icon" type="image/x-icon" href="/favicon.ico" />
+<style>
+  :root {
+    --bg: #080a0f;
+    --bg-elev: #0e121a;
+    --card: #121723;
+    --card-2: #171e2d;
+    --border: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --text: #eef2f9;
+    --text-dim: #92a0b8;
+    --text-muted: #5f6f8a;
+    --accent: #22d3ee;
+    --accent-2: #818cf8;
+    --accent-glow: rgba(34, 211, 238, 0.15);
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --radius: 14px;
+    --shadow: 0 12px 36px rgba(0, 0, 0, 0.48);
+    --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+    --sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  body[data-theme="emerald"] { --accent: #34d399; --accent-2: #22d3ee; --accent-glow: rgba(52, 211, 153, 0.15); }
+  body[data-theme="amber"]   { --accent: #fbbf24; --accent-2: #fb7185; --accent-glow: rgba(251, 191, 36, 0.15); }
+  body[data-theme="rose"]    { --accent: #fb7185; --accent-2: #a78bfa; --accent-glow: rgba(251, 113, 133, 0.15); }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13.5px; line-height: 1.45; overflow: hidden; }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      radial-gradient(900px 500px at 8% -10%, var(--accent-glow), transparent 60%),
+      radial-gradient(750px 480px at 94% 0%, rgba(99, 102, 241, 0.09), transparent 60%);
+    transform: translateZ(0);
+  }
+  .app { display: grid; grid-template-columns: 238px 1fr; height: 100vh; position: relative; z-index: 1; }
+
+  /* Sidebar */
+  .sidebar {
+    background: rgba(11, 15, 22, 0.96);
+    border-right: 1px solid var(--border);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+    overflow-y: auto;
+    contain: layout style;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 14px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center;
+    box-shadow: 0 4px 18px var(--accent-glow);
+    flex-shrink: 0;
+  }
+  .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
+  .ver-tag { font-size: 9.5px; font-weight: 700; color: var(--accent); background: var(--accent-glow); padding: 1px 6px; border-radius: 5px; letter-spacing: 0.04em; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); margin-top: -1px; }
+
+  .cmd-trigger {
+    width: 100%; display: flex; align-items: center; gap: 8px;
+    padding: 8px 11px; margin-bottom: 12px; border-radius: 9px;
+    border: 1px solid var(--border-strong); background: rgba(255,255,255,0.03);
+    color: var(--text-dim); font-family: inherit; font-size: 12.5px; cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .cmd-trigger:hover { background: rgba(255,255,255,0.065); color: var(--text); border-color: var(--accent); }
+  .cmd-kbd { margin-left: auto; font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--text-muted); }
+
+  .nav-group-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); padding: 8px 10px 4px; font-weight: 600; }
+  .nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .nav-btn {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; border: 1px solid transparent; background: transparent;
+    color: var(--text-dim); padding: 8.5px 11px; border-radius: 9px;
+    cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 500;
+    transition: all 0.14s ease; text-align: left;
+  }
+  .nav-btn:hover { background: rgba(255,255,255,0.045); color: var(--text); }
+  .nav-btn.active {
+    background: linear-gradient(90deg, var(--accent-glow), rgba(255,255,255,0.02));
+    border-color: rgba(255,255,255,0.12);
+    color: var(--text);
+  }
+  .nav-btn svg { width: 16px; height: 16px; opacity: 0.9; flex-shrink: 0; }
+  .nav-key {
+    margin-left: auto; font-size: 10px; font-family: var(--mono);
+    color: var(--text-muted); background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px;
+  }
+  .nav-badge {
+    margin-left: auto; font-size: 10.5px; font-weight: 600;
+    color: var(--accent); background: var(--accent-glow);
+    padding: 1px 7px; border-radius: 999px; font-variant-numeric: tabular-nums;
+  }
+
+  .side-footer { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .theme-row { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; }
+  .theme-dots { display: flex; gap: 6px; }
+  .theme-dot { width: 15px; height: 15px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.12s; }
+  .theme-dot:hover { transform: scale(1.18); }
+  .theme-dot.active { border-color: #fff; }
+  .rate-sel { background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--text-dim); font-size: 11px; padding: 3px 6px; border-radius: 6px; outline: none; font-family: var(--mono); cursor: pointer; }
+
+  .host-pill { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+  .host-name { font-weight: 600; font-size: 12px; display: flex; align-items: center; gap: 7px; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 0 0 rgba(52,211,153,0.6); animation: pulseDot 2s infinite; }
+  @keyframes pulseDot { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,0.55); } 70% { box-shadow: 0 0 0 6px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+  .host-meta { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Main */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+  .topbar {
+    min-height: 58px; height: auto; padding: 10px 22px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 10, 15, 0.96);
+    flex-shrink: 0;
+    contain: layout style;
+  }
+  .topbar-left { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+  .page-title { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; }
+  .page-sub { font-size: 12px; color: var(--text-muted); }
+  .topbar-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+  .content {
+    flex: 1; overflow-y: auto; padding: 20px 24px 36px;
+    overscroll-behavior: contain;
+  }
+  .content::-webkit-scrollbar { width: 8px; }
+  .content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 99px; }
+
+  .tab { display: none; animation: fadeIn 0.15s ease; }
+  .tab.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6.5px 12px; border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: rgba(255,255,255,0.04); color: var(--text);
+    font-family: inherit; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.13s ease; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.22); }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; color: #050810; font-weight: 700; }
+  .btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+  .btn-danger { color: var(--rose); border-color: rgba(251,113,133,0.28); background: rgba(251,113,133,0.08); }
+  .btn-danger:hover { background: rgba(251,113,133,0.18); border-color: rgba(251,113,133,0.45); }
+  .btn-amber { color: var(--amber); border-color: rgba(251,191,36,0.3); background: rgba(251,191,36,0.08); }
+  .btn-amber:hover { background: rgba(251,191,36,0.18); }
+  .btn-green { color: var(--emerald); border-color: rgba(52,211,153,0.3); background: rgba(52,211,153,0.08); }
+  .btn-green:hover { background: rgba(52,211,153,0.18); }
+  .btn-ghost { border-color: transparent; background: transparent; color: var(--text-dim); padding: 5px 8px; }
+  .btn-ghost:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+  .btn-sm { padding: 4px 9px; font-size: 11.5px; border-radius: 7px; }
+  .btn-active { background: var(--accent-glow) !important; border-color: var(--accent) !important; color: var(--accent) !important; }
+
+  /* Cards & Grids */
+  .card {
+    background: rgba(18, 23, 35, 0.94);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    min-width: 0;
+  }
+  .card:hover { border-color: rgba(255,255,255,0.11); }
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; gap: 8px; }
+  .card-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-dim); }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+  .stack { display: flex; flex-direction: column; gap: 15px; }
+
+  /* Status Banner */
+  .status-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 13px 18px; border-radius: var(--radius);
+    background: linear-gradient(90deg, rgba(16,185,129,0.11), rgba(34,211,238,0.04));
+    border: 1px solid rgba(52,211,153,0.24);
+  }
+  .status-banner.warn { background: linear-gradient(90deg, rgba(251,191,36,0.13), rgba(251,113,133,0.06)); border-color: rgba(251,191,36,0.34); }
+  .status-banner-title { font-weight: 650; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .status-banner-sub { color: var(--text-dim); font-size: 12px; margin-top: 2px; }
+
+  /* Gauge Cards */
+  .gauge-card { display: flex; align-items: center; gap: 14px; }
+  .ring-wrap { position: relative; width: 76px; height: 76px; flex-shrink: 0; }
+  .ring-wrap svg { transform: rotate(-90deg); width: 76px; height: 76px; }
+  .ring-track { fill: none; stroke: rgba(255,255,255,0.07); stroke-width: 7; }
+  .ring-fill { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.45s ease, stroke 0.3s ease; }
+  .ring-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .gauge-info { min-width: 0; flex: 1; }
+  .gauge-k { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+  .gauge-v { font-size: 19px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .gauge-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-stat-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 3px; }
+  .mini-stat-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+
+  /* Per-Core CPU Grid */
+  .core-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 7px; }
+  .core-cell {
+    background: rgba(255,255,255,0.025); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .core-top { display: flex; justify-content: space-between; font-size: 10px; font-family: var(--mono); color: var(--text-muted); }
+  .core-val { color: var(--text); font-weight: 600; }
+  .core-bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,0.07); overflow: hidden; }
+  .core-fill { height: 100%; border-radius: 99px; transition: width 0.4s ease, background 0.3s ease; }
+
+  /* Hardware Control Sliders */
+  .ctrl-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ctrl-label { width: 68px; font-size: 12px; color: var(--text-dim); font-weight: 500; flex-shrink: 0; }
+  .ctrl-val { width: 38px; text-align: right; font-family: var(--mono); font-size: 11.5px; color: var(--text); flex-shrink: 0; }
+  input[type="range"] {
+    -webkit-appearance: none; flex: 1; min-width: 50px; height: 6px; border-radius: 99px;
+    background: rgba(255,255,255,0.1); outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #0b0f18; box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  /* Charts */
+  .chart-box { position: relative; height: 130px; width: 100%; }
+  .chart-box canvas { width: 100%; height: 100%; display: block; }
+  .legend-row { display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+  /* Drives & Bars */
+  .drive-item { padding: 11px 13px; border-radius: 10px; background: rgba(255,255,255,0.025); border: 1px solid var(--border); }
+  .drive-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 7px; }
+  .drive-name { font-weight: 600; font-size: 13px; }
+  .drive-free { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .bar-track { height: 7px; border-radius: 99px; background: rgba(255,255,255,0.07); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.45s ease; }
+
+  /* Action Tiles */
+  .action-tile {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+    padding: 12px 13px; border-radius: 10px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.025); color: var(--text);
+    cursor: pointer; text-align: left; font-family: inherit; transition: all 0.13s ease;
+  }
+  .action-tile:hover { background: rgba(255,255,255,0.065); border-color: var(--accent); transform: translateY(-1px); }
+  .action-tile-head { display: flex; width: 100%; justify-content: space-between; align-items: center; font-weight: 600; font-size: 12.5px; }
+  .action-tile-meta { font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+  /* Pills */
+  .pill { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--accent-glow); color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pill.amber { background: rgba(251,191,36,0.14); color: var(--amber); }
+  .pill.green { background: rgba(52,211,153,0.13); color: var(--emerald); }
+  .pill.rose { background: rgba(251,113,133,0.14); color: var(--rose); }
+  .pill.indigo { background: rgba(129,140,248,0.14); color: var(--accent-2); }
+  .pill.muted { background: rgba(255,255,255,0.06); color: var(--text-muted); }
+
+  /* Controls & Tables */
+  .toolbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 13px; }
+  .input, select.input {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border-strong);
+    color: var(--text); padding: 7.5px 11px; border-radius: 8px;
+    font-family: inherit; font-size: 12.5px; outline: none;
+  }
+  select.input option { background: #121723; color: var(--text); }
+  .input:focus { border-color: var(--accent); }
+  .search-input { flex: 1; min-width: 190px; max-width: 340px; }
+
+  .seg { display: inline-flex; background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 8px; padding: 3px; }
+  .seg button { border: none; background: transparent; color: var(--text-dim); font-family: inherit; font-size: 11.5px; font-weight: 500; padding: 4.5px 10px; border-radius: 6px; cursor: pointer; }
+  .seg button.active { background: rgba(255,255,255,0.12); color: var(--text); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: rgba(14, 18, 26, 0.78); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 700; padding: 10px 13px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+  td { padding: 9px 13px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 12.5px; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background 0.1s; }
+  tbody tr:hover { background: rgba(255,255,255,0.036); }
+  tbody tr.clickable { cursor: pointer; }
+  .num { text-align: right; font-family: var(--mono); font-size: 12px; }
+  .proc-name { font-weight: 600; color: var(--text); }
+  .proc-sub { font-size: 11px; color: var(--text-muted); max-width: 310px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inline-bar { display: inline-block; width: 54px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.08); vertical-align: middle; margin-left: 7px; overflow: hidden; }
+  .inline-bar > span { display: block; height: 100%; border-radius: 99px; }
+
+  /* Treemap */
+  .treemap { display: flex; flex-wrap: wrap; gap: 4px; min-height: 150px; }
+  .tm-box {
+    border-radius: 8px; padding: 8px 10px; cursor: pointer; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.12); display: flex; flex-direction: column; justify-content: space-between;
+    transition: transform 0.12s, filter 0.12s; min-height: 62px;
+  }
+  .tm-box:hover { filter: brightness(1.18); transform: scale(1.01); }
+  .tm-name { font-weight: 700; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+  .tm-size { font-family: var(--mono); font-size: 11px; opacity: 0.92; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+
+  /* Disk Chips & Duplicates */
+  .chip-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+  .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: rgba(255,255,255,0.035); color: var(--text-dim); font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+  .chip:hover { color: var(--text); border-color: var(--accent); background: var(--accent-glow); }
+  .stacked-bar { display: flex; height: 13px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,0.06); gap: 2px; margin: 9px 0 12px; }
+  .cat-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .cat-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); }
+  .dup-group { border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,0.02); padding: 12px; }
+  .dup-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--text-dim); }
+  .dup-file:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+
+  /* Toggle switch */
+  .switch { position: relative; width: 38px; height: 21px; background: rgba(255,255,255,0.12); border-radius: 99px; cursor: pointer; border: none; transition: background 0.16s; flex-shrink: 0; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; background: #fff; border-radius: 50%; transition: transform 0.16s; }
+  .switch.on { background: var(--emerald); }
+  .switch.on::after { transform: translateX(17px); }
+
+  /* Ping Cards */
+  .ping-ms { font-size: 20px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+
+  /* Clipboard */
+  .clip-list { display: flex; flex-direction: column; gap: 9px; }
+  .clip-card { background: rgba(18,23,35,0.82); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .clip-card.pinned { border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.035); }
+  .clip-text { font-family: var(--mono); font-size: 12px; color: var(--text); white-space: pre-wrap; word-break: break-word; max-height: 100px; overflow: hidden; }
+  .clip-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-muted); }
+
+  /* Slide-Over Process Drawer */
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.48); backdrop-filter: blur(3px); display: none; justify-content: flex-end; z-index: 900; }
+  .drawer-backdrop.open { display: flex; }
+  .drawer { width: 460px; max-width: 94vw; height: 100%; background: #101520; border-left: 1px solid var(--border-strong); padding: 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; box-shadow: -12px 0 40px rgba(0,0,0,0.55); }
+  .kv-grid { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px 12px; font-size: 12.5px; }
+  .kv-k { color: var(--text-muted); }
+  .kv-v { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; word-break: normal; }
+
+  /* Command Palette (Ctrl+K) */
+  .palette-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.62); backdrop-filter: blur(6px); display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 1100; }
+  .palette-backdrop.open { display: flex; }
+  .palette { width: 540px; max-width: calc(100vw - 32px); background: #121826; border: 1px solid var(--border-strong); border-radius: 15px; overflow: hidden; box-shadow: var(--shadow); }
+  .palette input { width: 100%; background: transparent; border: none; border-bottom: 1px solid var(--border); color: var(--text); font-family: inherit; font-size: 15px; padding: 15px 18px; outline: none; }
+  .palette-list { max-height: 360px; overflow-y: auto; padding: 6px; }
+  .palette-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 13px; border-radius: 9px; cursor: pointer; font-size: 13px; color: var(--text-dim); }
+  .palette-item.active, .palette-item:hover { background: var(--accent-glow); color: var(--text); }
+  .palette-cat { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Modal & Toasts */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(5px); display: none; place-items: center; z-index: 1050; }
+  .modal-backdrop.open { display: grid; }
+  .modal { background: #141a27; border: 1px solid var(--border-strong); border-radius: 15px; width: 420px; max-width: calc(100vw - 32px); padding: 20px; box-shadow: var(--shadow); }
+  .modal h3 { font-size: 15.5px; margin-bottom: 7px; }
+  .modal p { color: var(--text-dim); font-size: 12.5px; margin-bottom: 16px; word-break: break-word; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 7px; z-index: 1200; }
+  .toast { background: #182032; border: 1px solid var(--border-strong); color: var(--text); padding: 10px 14px; border-radius: 10px; box-shadow: var(--shadow); font-size: 12.5px; animation: slideUp 0.16s ease; }
+  .toast.ok { border-color: rgba(52,211,153,0.45); }
+  .toast.err { border-color: rgba(251,113,133,0.45); }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .empty { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+  .empty-title { font-size: 14.5px; font-weight: 600; color: var(--text-dim); margin-bottom: 5px; }
+
+  /* Fun & Performance Lab */
+  .mode-card {
+    padding: 15px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.025); cursor: pointer; text-align: left; color: var(--text);
+    font-family: inherit; transition: all 0.15s ease; display: flex; flex-direction: column; gap: 5px;
+  }
+  .mode-card:hover { transform: translateY(-2px); border-color: var(--accent); background: rgba(255,255,255,0.05); }
+  .mode-card.active { border-color: var(--accent); background: var(--accent-glow); box-shadow: 0 0 22px var(--accent-glow); }
+  .mode-card-title { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .mode-card-desc { font-size: 11.5px; color: var(--text-dim); }
+  .bench-num { font-size: 26px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.02em; color: var(--accent); }
+  .viz-wrap { position: relative; width: 100%; height: 240px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-strong); background: #05070c; }
+  .viz-wrap canvas { width: 100%; height: 100%; display: block; }
+  .viz-hud { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  .viz-hud-pill { font-family: var(--mono); font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(5,7,12,0.72); border: 1px solid rgba(255,255,255,0.14); color: var(--text); }
+  .synth-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .synth-pad {
+    padding: 13px 8px; border-radius: 10px; border: 1px solid var(--border-strong);
+    background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+    color: var(--text); font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+    cursor: pointer; transition: all 0.1s ease; text-align: center;
+  }
+  .synth-pad:hover { border-color: var(--accent); background: var(--accent-glow); }
+  .synth-pad:active { transform: scale(0.94); filter: brightness(1.3); }
+  .game-box {
+    border-radius: 12px; height: 138px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid var(--border-strong); background: rgba(255,255,255,0.03);
+    cursor: pointer; user-select: none; text-align: center; transition: background 0.1s; padding: 12px;
+  }
+  .game-box.wait { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); }
+  .game-box.go { background: rgba(52, 211, 153, 0.28); border-color: var(--emerald); }
+  .game-big { font-size: 24px; font-weight: 800; font-family: var(--mono); }
+  .hud-overlay { position: fixed; inset: 0; background: #03050a; z-index: 2000; display: none; }
+  .hud-overlay.open { display: block; }
+  .hud-overlay canvas { width: 100%; height: 100%; display: block; }
+  .hud-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; text-shadow: 0 0 28px rgba(0,0,0,0.9); }
+  .hud-clock { font-size: 84px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.04em; color: #fff; }
+  .hud-stats { font-size: 19px; font-family: var(--mono); color: var(--accent); margin-top: 8px; }
+  .hud-hint { position: absolute; bottom: 20px; width: 100%; text-align: center; font-size: 12px; color: rgba(255,255,255,0.45); font-family: var(--mono); }
+  .color-pick { width: 17px; height: 17px; border: none; background: transparent; padding: 0; cursor: pointer; }
+  .color-pick::-webkit-color-swatch-wrapper { padding: 0; }
+  .color-pick::-webkit-color-swatch { border: 1px solid rgba(255,255,255,0.4); border-radius: 50%; }
+
+  .affinity-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+  .aff-btn {
+    padding: 5px 0; border-radius: 6px; border: 1px solid var(--border-strong);
+    background: rgba(255,255,255,0.03); color: var(--text-muted);
+    font-family: var(--mono); font-size: 11px; font-weight: 700; cursor: pointer;
+    transition: all 0.1s;
+  }
+  .aff-btn.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); }
+  .pb-log { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 11px; }
+  .pb-row { padding: 5px 8px; border-radius: 6px; background: rgba(255,255,255,0.025); border: 1px solid var(--border); display: flex; gap: 8px; }
+  .kernel-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .k-cell { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.025); border: 1px solid var(--border); }
+  .k-val { font-size: 16px; font-weight: 700; font-family: var(--mono); margin-top: 2px; color: var(--text); }
+  .conn-banner { display:none; padding: 8px 16px; background: rgba(251,113,133,0.16); border-bottom: 1px solid rgba(251,113,133,0.4); color: var(--rose); font-size: 12px; font-weight: 600; text-align: center; }
+  .conn-banner.show { display: block; }
+  .mod-list { max-height: 160px; overflow-y: auto; font-family: var(--mono); font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+  .mod-item { display: flex; justify-content: space-between; gap: 8px; padding: 4px 7px; border-radius: 5px; background: rgba(255,255,255,0.025); }
+  .zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+  .zone-pill {
+    padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.025); display: flex; flex-direction: column; gap: 2px;
+    font-family: var(--mono);
+  }
+  .zone-name { font-size: 9.5px; color: var(--text-muted); }
+  .zone-val { font-size: 13px; font-weight: 700; }
+  .pre-box { background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; color: var(--text-dim); }
+  @media (max-width: 1120px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid-3 { grid-template-columns: 1fr; } .synth-grid { grid-template-columns: repeat(2, 1fr); } .kernel-strip { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } th, td { padding: 8px 9px; font-size: 11.5px; } }
+  @media (max-width: 840px) { .app { grid-template-columns: 66px 1fr; } .brand-text, .nav-label, .nav-key, .nav-badge, .nav-group-label, .host-pill, .cmd-trigger span, .theme-row { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo" style="background:none;box-shadow:none;padding:0;width:36px;height:36px;">
+        <img src="/favicon.png" alt="Pulse" style="width:36px;height:36px;border-radius:9px;display:block;" />
+      </div>
+      <div class="brand-text">
+        <div class="brand-title">Pulse <span class="ver-tag">SUITE</span></div>
+        <div class="brand-sub">Universal Laptop Center</div>
+      </div>
+    </div>
+
+    <button class="cmd-trigger" onclick="openPalette()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Commands...</span>
+      <span class="cmd-kbd">Ctrl K</span>
+    </button>
+
+    <nav class="nav">
+      <div class="nav-group-label">Monitor & Control</div>
+      <button class="nav-btn active" data-tab="overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span class="nav-label">Command Deck</span><span class="nav-key">1</span>
+      </button>
+      <button class="nav-btn" data-tab="perf">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="2"/></svg>
+        <span class="nav-label">Perf Lab</span><span class="nav-key">2</span>
+      </button>
+      <button class="nav-btn" data-tab="fun">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span class="nav-label">Fun Lab</span><span class="nav-key">3</span>
+      </button>
+      <button class="nav-btn" data-tab="processes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg>
+        <span class="nav-label">Processes</span><span class="nav-key">4</span>
+      </button>
+      <button class="nav-btn" data-tab="disk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.3 6.3"/></svg>
+        <span class="nav-label">Disk Radar</span><span class="nav-key">5</span>
+      </button>
+      <button class="nav-btn" data-tab="network">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+        <span class="nav-label">Network & Ports</span><span class="nav-key">6</span>
+      </button>
+
+      <div class="nav-group-label">System</div>
+      <button class="nav-btn" data-tab="startup">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        <span class="nav-label">Startup Apps</span><span class="nav-key">7</span>
+      </button>
+      <button class="nav-btn" data-tab="services">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="nav-label">Services</span><span class="nav-key">8</span>
+      </button>
+      <button class="nav-btn" data-tab="health">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span class="nav-label">Laptop Health</span><span class="nav-key">H</span>
+      </button>
+      <button class="nav-btn" data-tab="tools">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <span class="nav-label">Diagnostics</span><span class="nav-key">9</span>
+      </button>
+      <button class="nav-btn" data-tab="clipboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+        <span class="nav-label">Clipboard Vault</span><span class="nav-badge" id="clipBadge">0</span>
+      </button>
+    </nav>
+
+    <div class="side-footer">
+      <div class="theme-row">
+        <div class="theme-dots" style="align-items:center;">
+          <div class="theme-dot active" data-t="cyan" style="background:linear-gradient(135deg,#22d3ee,#818cf8);" onclick="setTheme('cyan')"></div>
+          <div class="theme-dot" data-t="emerald" style="background:linear-gradient(135deg,#34d399,#22d3ee);" onclick="setTheme('emerald')"></div>
+          <div class="theme-dot" data-t="amber" style="background:linear-gradient(135deg,#fbbf24,#fb7185);" onclick="setTheme('amber')"></div>
+          <div class="theme-dot" data-t="rose" style="background:linear-gradient(135deg,#fb7185,#a78bfa);" onclick="setTheme('rose')"></div>
+          <input type="color" class="color-pick" id="customAccentPick" value="#22d3ee" title="Pick any custom accent color" oninput="setCustomAccent(this.value)" />
+          <button class="btn-ghost" id="btnChroma" style="padding:1px 4px;font-size:11px;cursor:pointer;color:var(--text-dim);" title="Chroma RGB cycle mode" onclick="toggleChroma()">RGB</button>
+        </div>
+        <select class="rate-sel" id="rateSelect" onchange="setRefreshRate(this.value)" title="Telemetry refresh rate">
+          <option value="500">0.5s</option>
+          <option value="1000" selected>1.0s</option>
+          <option value="2000">2.0s</option>
+          <option value="5000">5.0s</option>
+          <option value="0">Pause</option>
+        </select>
+      </div>
+
+      <div class="host-pill">
+        <div class="host-name"><span class="live-dot"></span><span id="hostName">—</span><span class="pill" id="adminBadge" style="margin-left:auto;font-size:9px;padding:1px 5px;">USER</span></div>
+        <div class="host-meta" id="hostCpu">Connecting...</div>
+      </div>
+
+      <button class="btn btn-amber btn-sm" id="btnElevate" style="width:100%;justify-content:center;" onclick="elevateApp()">Run as Admin</button>
+      <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;" onclick="quitApp()">Quit Pulse</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="conn-banner" id="connBanner">Reconnecting to Pulse backend... (If you updated Pulse, relaunch from your Desktop shortcut.)</div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="page-title" id="pageTitle">Command Deck</h1>
+        <span class="page-sub" id="pageSub">Live telemetry & hardware control</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill muted" id="perfModeBadge">NORMAL</span>
+        <button class="btn btn-sm" id="pbTopBadge" onclick="switchTab('perf')" title="ProBalance CPU Guardian">ProBalance: OFF</button>
+        <button class="btn btn-sm" id="cafTopBtn" onclick="toggleCaffeineQuick()">Keep Awake: Off</button>
+        <button class="btn btn-sm btn-primary" onclick="optimizeRam()">Free RAM</button>
+        <button class="btn btn-sm" onclick="exportCsv()">CSV</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- OVERVIEW / COMMAND DECK -->
+      <section class="tab active" id="tab-overview">
+        <div class="stack">
+          <div class="status-banner" id="healthBanner">
+            <div>
+              <div class="status-banner-title" id="healthTitle">System Running Smoothly</div>
+              <div class="status-banner-sub" id="healthSub">Gathering live Windows telemetry...</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-sm" onclick="switchTab('processes')">Processes</button>
+              <button class="btn btn-sm" onclick="openPalette()">Ctrl+K Palette</button>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div class="card gauge-card">
+              <div class="ring-wrap">
+                <svg viewBox="0 0 82 82"><circle class="ring-track" cx="41" cy="41" r="34"></circle><circle class="ring-fill" id="cpuRing" cx="41" cy="41" r="34" stroke="var(--accent)" stroke-dasharray="213.6" stroke-dashoffset="213.6"></circle></svg>
+                <div class="ring-label" id="cpuPctText">0%</div>
+              </div>
+              <div class="gauge-info">
+                <div class="gauge-k">CPU Load</div>
+                <div class="gauge-v" id="cpuCores">— Cores</div>
+                <div class="gauge-sub" id="cpuModel">—</div>
+              </div>
+            </div>
+
+            <div class="card gauge-card">
+              <div class="ring-wrap">
+                <svg viewBox="0 0 82 82"><circle class="ring-track" cx="41" cy="41" r="34"></circle><circle class="ring-fill" id="ramRing" cx="41" cy="41" r="34" stroke="var(--accent-2)" stroke-dasharray="213.6" stroke-dashoffset="213.6"></circle></svg>
+                <div class="ring-label" id="ramPctText">0%</div>
+              </div>
+              <div class="gauge-info">
+                <div class="gauge-k">Memory</div>
+                <div class="gauge-v" id="ramUsedText">— GB</div>
+                <div class="gauge-sub" id="ramAvailText">— free</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="gauge-k">Network Speed</div>
+              <div class="mini-stat-val" style="color:var(--emerald);" id="netDownText">↓ 0 KB/s</div>
+              <div class="mini-stat-sub" id="netUpText">↑ 0 KB/s · —</div>
+            </div>
+
+            <div class="card">
+              <div class="gauge-k" id="fourthStatLabel">Battery / Uptime</div>
+              <div class="mini-stat-val" id="uptimeText">—</div>
+              <div class="mini-stat-sub" id="fourthStatSub">—</div>
+            </div>
+          </div>
+
+          <!-- Hardware Controls Deck + Power -->
+          <div class="grid-2">
+            <div class="card stack" style="gap:13px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Audio, Display & Keep-Awake</span>
+                <button class="btn btn-sm btn-ghost" onclick="loadControlsState()">Sync</button>
+              </div>
+              <div class="ctrl-row">
+                <span class="ctrl-label">Master Vol</span>
+                <input type="range" id="volSlider" min="0" max="100" value="50" oninput="onVolSlide(this.value)" />
+                <span class="ctrl-val" id="volText">50%</span>
+                <button class="btn btn-sm" id="btnMute" onclick="toggleMute()">Mute</button>
+              </div>
+              <div class="ctrl-row">
+                <span class="ctrl-label">Brightness</span>
+                <input type="range" id="briSlider" min="5" max="100" value="80" oninput="onBriSlide(this.value)" />
+                <span class="ctrl-val" id="briText">80%</span>
+                <button class="btn btn-sm" onclick="sysAction('monitor_off')" title="Turn display off">Off</button>
+              </div>
+              <div>
+                <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px;font-weight:600;">KEEP-AWAKE (CAFFEINE)</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;" id="cafBtns">
+                  <button class="btn btn-sm" onclick="setCaffeine(false,0)">Off</button>
+                  <button class="btn btn-sm" onclick="setCaffeine(true,15)">15 min</button>
+                  <button class="btn btn-sm" onclick="setCaffeine(true,30)">30 min</button>
+                  <button class="btn btn-sm" onclick="setCaffeine(true,60)">1 hour</button>
+                  <button class="btn btn-sm" onclick="setCaffeine(true,0)">Forever</button>
+                  <span style="margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--amber);align-self:center;" id="cafCountdown"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card stack" style="gap:11px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Power Plans & System Shortcuts</span>
+              </div>
+              <div id="powerPlansRow" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('lock')">Lock</button>
+                <button class="btn btn-sm btn-amber" style="justify-content:center;" onclick="confirmAction('Sleep PC','Put this computer to sleep now?','Sleep',()=>sysAction('sleep'),false)">Sleep</button>
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('battery_report')">Battery</button>
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('terminal')">Shell</button>
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('taskmgr')">TaskMgr</button>
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('devmgmt')">Devices</button>
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('win_sound')">Audio</button>
+                <button class="btn btn-sm" style="justify-content:center;" onclick="sysAction('win_update')">Updates</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Power Wattage & Thermal Zones -->
+          <div class="grid-2">
+            <div class="card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Live Power & Wattage</span>
+                <span class="pill muted" id="pwrStatePill">—</span>
+              </div>
+              <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;">
+                <div class="bench-num" style="color:var(--amber);font-size:32px;" id="pwrWattsVal">— W</div>
+                <div style="font-size:12px;color:var(--text-dim);font-family:var(--mono);" id="pwrMetaLine">Waiting for battery sensor...</div>
+              </div>
+              <div class="chart-box" style="height:98px;"><canvas id="wattTempChart"></canvas></div>
+            </div>
+
+            <div class="card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Live Temperatures & Thermal Zones</span>
+                <span class="pill green" id="thrBadge">No Throttle</span>
+              </div>
+              <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;">
+                <div class="bench-num" style="color:var(--emerald);font-size:32px;" id="tempMaxVal">— °C</div>
+                <div style="font-size:12px;color:var(--text-dim);font-family:var(--mono);" id="tempMetaLine">Peak · Avg — · Min —</div>
+              </div>
+              <div class="zone-grid" id="thermalZonesGrid"></div>
+            </div>
+          </div>
+
+          <!-- Per-Core CPU Heatmap -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Per-Core CPU Load Heatmap</span>
+              <span style="font-size:11.5px;color:var(--text-muted);" id="coreSummary">—</span>
+            </div>
+            <div class="core-grid" id="coreGrid"></div>
+          </div>
+
+          <!-- Kernel & Commit Strip (HWiNFO64 / System Informer style) -->
+          <div class="kernel-strip" id="kernelStrip">
+            <div class="k-cell"><div class="gauge-k">Commit Charge</div><div class="k-val" id="kCommit">—</div></div>
+            <div class="k-cell"><div class="gauge-k">System Cache</div><div class="k-val" id="kCache">—</div></div>
+            <div class="k-cell"><div class="gauge-k">Paged / Non-Paged</div><div class="k-val" id="kPools">—</div></div>
+            <div class="k-cell"><div class="gauge-k">Kernel Handles</div><div class="k-val" id="kHandles">—</div></div>
+            <div class="k-cell"><div class="gauge-k">Total Threads</div><div class="k-val" id="kThreads">—</div></div>
+          </div>
+
+          <!-- Charts -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">CPU & Memory Timeline (60s)</span>
+                <div class="legend-row">
+                  <span><i class="legend-dot" style="background:var(--accent)"></i>CPU</span>
+                  <span><i class="legend-dot" style="background:var(--accent-2)"></i>RAM</span>
+                </div>
+              </div>
+              <div class="chart-box"><canvas id="cpuRamChart"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Network Throughput (60s)</span>
+                <div class="legend-row">
+                  <span><i class="legend-dot" style="background:var(--emerald)"></i>Down</span>
+                  <span><i class="legend-dot" style="background:var(--amber)"></i>Up</span>
+                </div>
+              </div>
+              <div class="chart-box"><canvas id="netChart"></canvas></div>
+            </div>
+          </div>
+
+          <!-- Drives + Maintenance -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Storage Drives</span>
+                <button class="btn btn-sm btn-ghost" onclick="switchTab('disk')">Disk Radar →</button>
+              </div>
+              <div class="stack" id="drivesList" style="gap:9px;"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Quick Maintenance</span>
+                <button class="btn btn-sm btn-ghost" onclick="loadCleanupInfo()">Rescan</button>
+              </div>
+              <div class="grid-2" style="gap:9px;">
+                <button class="action-tile" onclick="confirmCleanTemp()">
+                  <div class="action-tile-head"><span>Clean Old Temp</span><span class="pill" id="tempSizePill">…</span></div>
+                  <div class="action-tile-meta" id="tempMeta">Files older than 24h</div>
+                </button>
+                <button class="action-tile" onclick="confirmEmptyRecycle()">
+                  <div class="action-tile-head"><span>Empty Recycle Bin</span><span class="pill amber" id="rbSizePill">…</span></div>
+                  <div class="action-tile-meta" id="rbMeta">Checking...</div>
+                </button>
+                <button class="action-tile" onclick="runFlushDns()">
+                  <div class="action-tile-head"><span>Flush DNS Cache</span><span class="pill green">Instant</span></div>
+                  <div class="action-tile-meta">Reset resolver cache</div>
+                </button>
+                <button class="action-tile" onclick="optimizeRam()">
+                  <div class="action-tile-head"><span>Trim Working Sets</span><span class="pill indigo">RAM</span></div>
+                  <div class="action-tile-meta">Release unused app memory</div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PERFORMANCE LAB TAB -->
+      <section class="tab" id="tab-perf">
+        <div class="stack">
+          <div class="grid-3">
+            <button class="mode-card" id="modeNormal" onclick="setPerfMode('normal')">
+              <div class="mode-card-title"><span>Balanced / Normal</span><span class="pill muted">Default</span></div>
+              <div class="mode-card-desc">Restores your original Windows power mode & plan, turns Keep-Awake off.</div>
+            </button>
+            <button class="mode-card" id="modeTurbo" onclick="setPerfMode('turbo')">
+              <div class="mode-card-title"><span>Turbo / Gaming Mode</span><span class="pill rose">BOOST</span></div>
+              <div class="mode-card-desc">Sets Best Performance mode, Keep-Awake 2h, trims background RAM.</div>
+            </button>
+            <button class="mode-card" id="modeQuiet" onclick="setPerfMode('quiet')">
+              <div class="mode-card-title"><span>Quiet / Focus Mode</span><span class="pill green">CHILL</span></div>
+              <div class="mode-card-desc">Best Power Efficiency mode, brightness 40%, frees unused RAM.</div>
+            </button>
+          </div>
+
+          <!-- Real Windows CPU Power & Frequency Cap Control (powrprof.dll — works on all Windows laptops!) -->
+          <div class="card stack" style="gap:12px;" id="cpuControlCard">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+              <div>
+                <span class="card-title">CPU Power &amp; Performance Control</span>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Direct Windows kernel power knobs (Intel, AMD &amp; Snapdragon ARM64) — safe, no Admin required.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="pill muted" id="cpuPowerLinePill">Checking...</span>
+                <span class="pill amber" id="cpuEnergySaverPill" style="display:none;">Energy Saver Override</span>
+                <button class="btn btn-sm" id="cpuTargetAc" onclick="setCpuTarget('ac')">Plugged-in (AC)</button>
+                <button class="btn btn-sm" id="cpuTargetDc" onclick="setCpuTarget('dc')">Battery (DC)</button>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.025);border:1px solid var(--border);">
+              <div>
+                <div style="font-size:11.5px;font-weight:600;color:var(--text);">Windows Power Mode <span id="cpuOverlayEffNote" style="font-weight:400;color:var(--text-muted);"></span></div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Applies immediately to your currently active power source.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="ovEfficiency" onclick="setCpuOverlay('efficiency')">Best Efficiency</button>
+                <button class="btn btn-sm" id="ovBalanced" onclick="setCpuOverlay('balanced')">Balanced</button>
+                <button class="btn btn-sm" id="ovPerformance" onclick="setCpuOverlay('performance')">Best Performance</button>
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap:10px;">
+              <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Min CPU State</span><b id="cpuMinVal" style="color:var(--accent);">—</b></div>
+                <input type="range" id="cpuMinSlider" min="0" max="100" step="5" value="5" style="width:100%;" oninput="document.getElementById('cpuMinVal').textContent=this.value+'%'" onchange="setCpuSetting('minState', this.value)" />
+                <div style="font-size:10.5px;color:var(--text-muted);">Lower = cooler idle &amp; longer battery.</div>
+              </div>
+              <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Max CPU State Cap</span><b id="cpuMaxVal" style="color:var(--accent);">—</b></div>
+                <input type="range" id="cpuMaxSlider" min="10" max="100" step="5" value="100" style="width:100%;" oninput="document.getElementById('cpuMaxVal').textContent=this.value+'%'" onchange="setCpuSetting('maxState', this.value)" />
+                <div style="font-size:10.5px;color:var(--text-muted);">Cap below 100% to cut heat, fan noise &amp; drain.</div>
+              </div>
+              <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Energy Perf Preference (EPP)</span><b id="cpuEppVal" style="color:var(--accent);">—</b></div>
+                <input type="range" id="cpuEppSlider" min="0" max="100" step="2" value="42" style="width:100%;" oninput="document.getElementById('cpuEppVal').textContent=this.value+'%'" onchange="setCpuSetting('epp', this.value)" />
+                <div style="font-size:10.5px;color:var(--text-muted);">0% = max speed · 100% = max battery efficiency.</div>
+              </div>
+              <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Active Unparked Cores Min</span><b id="cpuCoresVal" style="color:var(--accent);">—</b></div>
+                <input type="range" id="cpuCoresSlider" min="0" max="100" step="5" value="25" style="width:100%;" oninput="document.getElementById('cpuCoresVal').textContent=this.value+'%'" onchange="setCpuSetting('minCores', this.value)" />
+                <div style="font-size:10.5px;color:var(--text-muted);">Higher = snappier bursts; lower = saves idle power.</div>
+              </div>
+              <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="font-size:12px;">Processor Boost Mode</div>
+                <select class="input" id="cpuBoostSel" style="font-size:12px;" onchange="setCpuSetting('boostMode', this.value)">
+                  <option value="0">Disabled (Coolest / Quietest)</option>
+                  <option value="1">Enabled (Default)</option>
+                  <option value="2">Aggressive (Max Boost)</option>
+                  <option value="3">Efficient Enabled</option>
+                  <option value="4">Efficient Aggressive</option>
+                  <option value="5">Aggressive at Guaranteed</option>
+                  <option value="6">Efficient Aggressive at Guaranteed</option>
+                </select>
+                <div style="font-size:10.5px;color:var(--text-muted);">Controls how aggressively CPU boosts clocks.</div>
+              </div>
+              <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
+                <div style="font-size:12px;">System Cooling Policy</div>
+                <select class="input" id="cpuCoolSel" style="font-size:12px;" onchange="setCpuSetting('cooling', this.value)">
+                  <option value="0">Passive (Slow CPU first — quieter)</option>
+                  <option value="1">Active (Ramp fan first — faster)</option>
+                </select>
+                <div style="font-size:10.5px;color:var(--text-muted);">Hardware fan RPM curve stays firmware-controlled.</div>
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" onclick="applyCpuPreset('eco')">Preset: Eco / Cool</button>
+                <button class="btn btn-sm" onclick="applyCpuPreset('balanced')">Preset: Balanced</button>
+                <button class="btn btn-sm" onclick="applyCpuPreset('max')">Preset: Max Speed</button>
+                <button class="btn btn-sm btn-ghost" id="cpuRestoreBtn" onclick="restoreCpuBackup()">Restore Original</button>
+              </div>
+              <span style="font-size:11px;color:var(--text-muted);" id="cpuProfileHint">Editing Plugged-in (AC) values</span>
+            </div>
+
+            <div id="cpuOemBox" style="display:none;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:rgba(129,140,248,0.08);border:1px solid rgba(129,140,248,0.28);">
+              <div>
+                <div style="font-size:12px;font-weight:600;color:var(--text);" id="cpuOemTitle">OEM Turbo Mode</div>
+                <div style="font-size:11px;color:var(--text-dim);margin-top:2px;" id="cpuOemNote"></div>
+              </div>
+              <button class="btn btn-sm btn-primary" onclick="openOemApp()" id="cpuOemBtn">Open Vendor App</button>
+            </div>
+          </div>
+
+          <!-- ProBalance Dynamic CPU Guardian (Process Lasso style!) -->
+          <div class="card stack" style="gap:10px;">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;">
+              <div>
+                <span class="card-title">ProBalance Dynamic CPU Guardian</span>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Automatically lowers priority of runaway background apps so your foreground app stays responsive. Restores priority once calm.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="pill muted" id="pbThrottledPill">0 restrained</span>
+                <span style="font-size:11.5px;color:var(--text-dim);">Threshold: <b id="pbThrVal">25%</b></span>
+                <input type="range" id="pbThrSlider" min="10" max="75" value="25" style="width:90px;flex:none;" oninput="document.getElementById('pbThrVal').textContent=this.value+'%'" onchange="updateProBalanceThreshold(this.value)" />
+                <button class="switch" id="pbSwitch" onclick="toggleProBalance()" title="Enable/disable ProBalance"></button>
+              </div>
+            </div>
+            <div class="pb-log" id="pbLog"><div style="color:var(--text-muted);">ProBalance is currently off. Toggle the switch above to protect system responsiveness in real time.</div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Real Hardware Benchmark Suite</span>
+              <span style="font-size:12px;color:var(--accent);" id="benchStatus">Ready — runs directly on your CPU, RAM & SSD</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+              <button class="btn btn-primary" id="btnBenchAll" onclick="runBench('all')">Run Full Benchmark</button>
+              <button class="btn btn-sm" onclick="runBench('cpu')">CPU Only</button>
+              <button class="btn btn-sm" onclick="runBench('ram')">RAM Speed</button>
+              <button class="btn btn-sm" onclick="runBench('disk')">Disk 64MB R/W</button>
+            </div>
+            <div class="grid-4">
+              <div class="drive-item"><div class="gauge-k">CPU Single-Core</div><div class="bench-num" id="bSingle">—</div><div class="action-tile-meta" id="bSingleSub">pts · PB: —</div></div>
+              <div class="drive-item"><div class="gauge-k">CPU Multi-Core</div><div class="bench-num" id="bMulti">—</div><div class="action-tile-meta" id="bMultiSub">pts · scaling —</div></div>
+              <div class="drive-item"><div class="gauge-k">RAM Bandwidth</div><div class="bench-num" id="bRam" style="color:var(--accent-2);">—</div><div class="action-tile-meta" id="bRamSub">GB/s · PB: —</div></div>
+              <div class="drive-item"><div class="gauge-k">Disk Write / Read</div><div class="bench-num" id="bDisk" style="color:var(--emerald);font-size:20px;">—</div><div class="action-tile-meta" id="bDiskSub">MB/s sequential</div></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">DNS Speed Race</span>
+                <button class="btn btn-sm btn-primary" onclick="runDnsRace()">Race Now</button>
+              </div>
+              <div id="dnsRaceList" class="stack" style="gap:8px;">
+                <div style="color:var(--text-muted);font-size:12.5px;">Click Race Now to ping Cloudflare, Google, Quad9, OpenDNS & AdGuard in parallel and rank the fastest DNS.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Deep Hardware Specs</span>
+                <button class="btn btn-sm btn-ghost" onclick="loadHwSpecs()">Reload</button>
+              </div>
+              <div class="kv-grid" id="hwSpecsGrid">
+                <div class="kv-k">Model</div><div class="kv-v">Loading...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FUN LAB TAB -->
+      <section class="tab" id="tab-fun">
+        <div class="stack">
+          <div class="card">
+            <div class="card-head" style="flex-wrap:wrap;">
+              <span class="card-title">Live CPU-Reactive Visualizer</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <div class="seg" id="vizModeSeg">
+                  <button class="active" data-v="wave">Pulse Wave</button>
+                  <button data-v="particles">Particles</button>
+                  <button data-v="matrix">Matrix Rain</button>
+                  <button data-v="warp">Starfield</button>
+                </div>
+                <button class="btn btn-sm btn-primary" onclick="openHudOverlay()">Fullscreen HUD</button>
+              </div>
+            </div>
+            <div class="viz-wrap">
+              <canvas id="funViz"></canvas>
+              <div class="viz-hud">
+                <span class="viz-hud-pill" id="vizHudLeft">CPU 0% · REACTING LIVE</span>
+                <span class="viz-hud-pill" id="vizHudRight">MOVE MOUSE TO INTERACT</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- PC Voice & Retro Synth -->
+            <div class="card stack" style="gap:11px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">PC Voice Synthesizer</span>
+                <button class="btn btn-sm" onclick="speakSystemStatus()">Speak PC Status</button>
+              </div>
+              <div style="display:flex;gap:7px;">
+                <input class="input" id="speakText" placeholder="Type anything for your PC to say aloud..." style="flex:1;" value="Pulse Pro is online and running smoothly!" onkeydown="if(event.key==='Enter')speakNow()" />
+                <button class="btn btn-primary btn-sm" onclick="speakNow()">Speak</button>
+                <button class="btn btn-sm btn-ghost" onclick="api('/api/fun/speak/stop',{method:'POST'}).catch(()=>{})">Stop</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select class="input" id="voiceSelect" style="flex:1;font-size:11.5px;"></select>
+                <span style="font-size:11px;color:var(--text-muted);">Speed</span>
+                <input type="range" id="voiceRate" min="-5" max="6" value="0" style="width:90px;flex:none;" />
+              </div>
+              <div class="card-title" style="margin-top:4px;">Retro Synth Soundboard</div>
+              <div class="synth-grid">
+                <button class="synth-pad" onclick="playSynth('laser')">LASER</button>
+                <button class="synth-pad" onclick="playSynth('powerup')">POWER UP</button>
+                <button class="synth-pad" onclick="playSynth('coin')">COIN</button>
+                <button class="synth-pad" onclick="playSynth('bass')">SUB BASS</button>
+                <button class="synth-pad" onclick="playSynth('chime')">CHIME</button>
+                <button class="synth-pad" onclick="playSynth('glitch')">GLITCH</button>
+                <button class="synth-pad" onclick="playSynth('whoosh')">WHOOSH</button>
+                <button class="synth-pad" onclick="playSynth('chime');api('/api/fun/beep',{method:'POST',body:{kind:'fanfare'}}).catch(()=>{})">PC BEEP</button>
+              </div>
+            </div>
+
+            <!-- Mini Games & Focus Gadgets -->
+            <div class="card stack" style="gap:11px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Mini-Games & Desk Gadgets</span>
+                <span class="pill" id="gameBestPill">Best: — ms</span>
+              </div>
+              <div class="grid-2" style="gap:9px;">
+                <div class="game-box" id="reactBox" onclick="handleReactClick()">
+                  <div class="gauge-k" style="margin-bottom:4px;">Reaction Test</div>
+                  <div class="game-big" id="reactMain">Start</div>
+                  <div class="action-tile-meta" id="reactSub">Click to begin</div>
+                </div>
+                <div class="game-box" id="cpsBox" onclick="handleCpsClick()">
+                  <div class="gauge-k" style="margin-bottom:4px;">10s CPS Clicker</div>
+                  <div class="game-big" id="cpsMain">0.0</div>
+                  <div class="action-tile-meta" id="cpsSub">Click to start</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.025);">
+                <div>
+                  <div class="gauge-k">Focus Timer</div>
+                  <div style="font-family:var(--mono);font-size:20px;font-weight:700;" id="pomoDisplay">25:00</div>
+                </div>
+                <div style="display:flex;gap:5px;">
+                  <button class="btn btn-sm" onclick="startPomo(25)">25m</button>
+                  <button class="btn btn-sm" onclick="startPomo(5)">5m</button>
+                  <button class="btn btn-sm btn-danger" onclick="stopPomo()">Reset</button>
+                </div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button class="btn btn-sm" style="flex:1;justify-content:center;" onclick="rollDice()">Roll D20</button>
+                <button class="btn btn-sm" style="flex:1;justify-content:center;" onclick="flipCoin()">Flip Coin</button>
+                <button class="btn btn-sm btn-primary" style="flex:1.4;justify-content:center;" onclick="genPassword()">Strong Password</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROCESSES TAB -->
+      <section class="tab" id="tab-processes">
+        <div class="toolbar">
+          <input class="input search-input" id="procSearch" placeholder="Search process name or PID... (/)" oninput="loadProcesses()" />
+          <div class="seg" id="procSort">
+            <button class="active" data-sort="ram">By RAM</button>
+            <button data-sort="cpu">By CPU</button>
+            <button data-sort="name">By Name</button>
+            <button data-sort="pid">By PID</button>
+          </div>
+          <span style="margin-left:auto;color:var(--text-muted);font-size:12px;" id="procCountText">—</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:9px;">Tip: Click any row to open the Inspector drawer (Priority, Freeze/Resume, Command Line, Kill Tree).</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Process</th><th class="num">PID</th><th class="num">CPU %</th><th class="num">Memory</th><th class="num">Threads</th><th style="text-align:right;">Quick Actions</th></tr>
+            </thead>
+            <tbody id="procBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- DISK RADAR TAB -->
+      <section class="tab" id="tab-disk">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-head" style="margin-bottom:10px;">
+            <div class="seg" id="diskModeSeg">
+              <button class="active" data-mode="space">Space Analyzer + Treemap</button>
+              <button data-mode="dups">Duplicate Finder (SHA-256)</button>
+            </div>
+            <span style="font-size:12px;color:var(--accent);" id="scanStatusText">Ready</span>
+          </div>
+          <div class="chip-row" id="diskTargetChips"></div>
+          <div style="display:flex;gap:8px;">
+            <input class="input" id="customScanPath" placeholder="Or paste any folder path (e.g. C:\Users\...)" style="flex:1;" />
+            <button class="btn btn-primary" id="btnScan" onclick="runDiskAction()">Analyze</button>
+          </div>
+        </div>
+
+        <!-- Space Results -->
+        <div id="diskResults" style="display:none;" class="stack">
+          <div class="card">
+            <div class="card-head"><span class="card-title" id="scanRootLabel">Breakdown</span><span style="font-size:12px;color:var(--text-dim);" id="scanSummaryMeta">—</span></div>
+            <div class="stacked-bar" id="catStackedBar"></div>
+            <div class="cat-legend" id="catLegend"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><span class="card-title">Visual Folder Treemap</span><span style="font-size:11px;color:var(--text-muted);">Click block to open folder</span></div>
+            <div class="treemap" id="folderTreemap"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><span class="card-title">Largest Files (Top 25)</span><span style="font-size:11px;color:var(--text-muted);">Moves safely to Recycle Bin</span></div>
+            <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
+              <table><thead><tr><th>File</th><th class="num">Size</th><th style="text-align:right;">Actions</th></tr></thead><tbody id="bigFilesBody"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Duplicate Results -->
+        <div id="dupResults" style="display:none;" class="stack">
+          <div class="card">
+            <div class="card-head"><span class="card-title">Exact Duplicate Groups</span><span class="pill amber" id="dupWastePill">—</span></div>
+            <div id="dupGroupsList" class="stack" style="gap:10px;"></div>
+          </div>
+        </div>
+
+        <div id="diskEmpty" class="empty card">
+          <div class="empty-title">Analyze storage or hunt exact duplicate files</div>
+          <p>Pick a folder chip above to render a visual treemap, category breakdown, and biggest files — or switch to Duplicate Finder (SHA-256) to reclaim wasted disk space.</p>
+        </div>
+      </section>
+
+      <!-- NETWORK & PORTS TAB -->
+      <section class="tab" id="tab-network">
+        <div class="grid-3" id="pingsRow" style="margin-bottom:14px;"></div>
+        <div class="grid-3" id="adaptersRow" style="margin-bottom:14px;"></div>
+        <div class="toolbar">
+          <input class="input search-input" id="portSearch" placeholder="Filter by port, process, or address..." oninput="renderPorts()" />
+          <div class="seg" id="portFilter">
+            <button class="active" data-state="ALL">All</button>
+            <button data-state="LISTENING">Listening</button>
+            <button data-state="ESTABLISHED">Established</button>
+          </div>
+          <button class="btn btn-sm" style="margin-left:auto;" onclick="loadPorts();loadPings();">Refresh</button>
+        </div>
+        <div class="table-wrap" style="margin-bottom:15px;">
+          <table>
+            <thead><tr><th>State</th><th class="num">Port</th><th>Local Address</th><th>Remote</th><th>Process</th><th class="num">PID</th><th style="text-align:right;">Action</th></tr></thead>
+            <tbody id="portsBody"></tbody>
+          </table>
+        </div>
+        <div class="grid-2">
+          <div class="card stack" style="gap:9px;">
+            <div class="card-head" style="margin-bottom:0;"><span class="card-title">Traceroute & Saved Wi-Fi</span></div>
+            <div style="display:flex;gap:7px;">
+              <input class="input" id="traceHost" value="1.1.1.1" placeholder="Host or IP (e.g. google.com)" style="flex:1;" />
+              <button class="btn btn-sm btn-primary" onclick="runTraceroute()">Trace</button>
+            </div>
+            <div class="pre-box" id="traceOut" style="max-height:160px;">Enter a host and click Trace (max 10 hops).</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;color:var(--text-muted);font-weight:600;">SAVED WI-FI PROFILES</span>
+              <button class="btn btn-sm btn-ghost" onclick="loadWifiProfiles()">Load</button>
+            </div>
+            <div id="wifiProfilesBox" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--text-dim);">Click Load to list saved Wi-Fi networks (names only).</div>
+          </div>
+          <div class="card stack" style="gap:9px;">
+            <div class="card-head" style="margin-bottom:0;"><span class="card-title">HTTP Endpoint Speed Check</span></div>
+            <div style="display:flex;gap:7px;">
+              <input class="input" id="httpCheckUrl" value="https://www.google.com" placeholder="https://example.com" style="flex:1;" />
+              <button class="btn btn-sm btn-primary" onclick="runHttpCheck()">Test</button>
+            </div>
+            <div id="httpCheckOut" style="font-size:12.5px;color:var(--text-dim);">Tests HTTP status code, latency (ms), and server header.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STARTUP APPS TAB -->
+      <section class="tab" id="tab-startup">
+        <div class="toolbar">
+          <input class="input search-input" id="startupSearch" placeholder="Filter startup apps..." oninput="renderStartup()" />
+          <button class="btn btn-sm" style="margin-left:auto;" onclick="loadStartup()">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Enabled</th><th>App Name</th><th>Scope</th><th>Command / Target</th></tr></thead>
+            <tbody id="startupBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SERVICES TAB -->
+      <section class="tab" id="tab-services">
+        <div class="toolbar">
+          <input class="input search-input" id="svcSearch" placeholder="Search Windows services..." oninput="loadServices()" />
+          <div class="seg" id="svcFilter">
+            <button class="active" data-state="ALL">All</button>
+            <button data-state="Running">Running</button>
+            <button data-state="Stopped">Stopped</button>
+          </div>
+          <button class="btn btn-sm" style="margin-left:auto;" onclick="loadServices()">Refresh</button>
+        </div>
+        <div id="svcAdminNote" style="display:none;margin-bottom:10px;padding:10px 14px;border-radius:10px;background:rgba(251,191,36,0.09);border:1px solid rgba(251,191,36,0.28);font-size:12px;color:var(--amber);">
+          Standard user mode — starting/stopping Windows services requires Administrator. Click <b>Run as Admin</b> in the sidebar to unlock full control.
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Service</th><th>Status</th><th>Startup</th><th style="text-align:right;">Controls</th></tr></thead>
+            <tbody id="svcBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- LAPTOP HEALTH & COMPARE TAB -->
+      <section class="tab" id="tab-health">
+        <div class="stack">
+          <div class="card" style="display:flex;align-items:center;gap:22px;flex-wrap:wrap;">
+            <div class="ring-wrap" style="width:104px;height:104px;">
+              <svg viewBox="0 0 82 82" style="width:104px;height:104px;">
+                <circle class="ring-track" cx="41" cy="41" r="34"></circle>
+                <circle class="ring-fill" id="healthRing" cx="41" cy="41" r="34" stroke="var(--emerald)" stroke-dasharray="213.6" stroke-dashoffset="213.6"></circle>
+              </svg>
+              <div class="ring-label" style="font-size:22px;" id="healthScoreNum">—</div>
+            </div>
+            <div style="flex:1;min-width:220px;">
+              <div style="display:flex;align-items:center;gap:9px;">
+                <h2 style="font-size:20px;font-weight:750;" id="healthGradeTitle">Scanning Laptop Health...</h2>
+                <span class="pill green" id="portableReadyPill">PORTABLE EXE</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--text-dim);margin-top:3px;" id="healthSubtitle">Works across Intel, AMD & Snapdragon laptops — battery wear, SMART disks, Wi-Fi, GPU, displays & security.</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:11px;">
+                <button class="btn btn-primary btn-sm" onclick="loadLaptopHealth()">Rescan Health</button>
+                <button class="btn btn-sm" onclick="exportHtmlReport()">Open HTML Report</button>
+                <button class="btn btn-sm" onclick="downloadHtmlReport()">Save Report File</button>
+                <button class="btn btn-sm" onclick="saveLaptopProfile()">Save Profile for Compare</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-3" id="healthChecksGrid"></div>
+
+          <div class="grid-2">
+            <div class="card stack" style="gap:9px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Battery Wear & Design Capacity</span>
+                <button class="btn btn-sm btn-ghost" onclick="sysAction('battery_report')">Full XML Report</button>
+              </div>
+              <div class="kv-grid" id="batDetailsGrid"><div class="kv-k">Status</div><div class="kv-v">Scanning...</div></div>
+            </div>
+
+            <div class="card stack" style="gap:9px;">
+              <div class="card-head" style="margin-bottom:0;"><span class="card-title">Wi-Fi Signal & Connected Displays</span></div>
+              <div class="kv-grid" id="wifiDispGrid"><div class="kv-k">Wi-Fi</div><div class="kv-v">Scanning...</div></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack" style="gap:9px;">
+              <div class="card-head" style="margin-bottom:0;"><span class="card-title">GPU, NVIDIA-SMI & Thermals</span></div>
+              <div id="gpuThermalsBox" class="stack" style="gap:7px;"></div>
+            </div>
+            <div class="card stack" style="gap:9px;">
+              <div class="card-head" style="margin-bottom:0;"><span class="card-title">Physical Disks (SMART / Bus)</span></div>
+              <div id="physDisksBox" class="stack" style="gap:7px;"></div>
+            </div>
+          </div>
+
+          <!-- Multi-Laptop Comparison -->
+          <div class="card stack" style="gap:10px;">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;">
+              <div>
+                <span class="card-title">Multi-Laptop Side-by-Side Comparison</span>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Run Pulse on multiple laptops, save each profile JSON, then import them here to compare scores!</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button class="btn btn-sm btn-primary" onclick="saveLaptopProfile()">Export This Laptop (.json)</button>
+                <label class="btn btn-sm" style="cursor:pointer;">Import Laptop (.json)<input type="file" accept=".json" style="display:none;" onchange="importLaptopProfile(this)" /></label>
+                <button class="btn btn-sm btn-ghost" onclick="clearCompareProfiles()">Clear</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Laptop</th><th>Health</th><th>Battery</th><th>CPU 1C / MC</th><th>RAM GB/s</th><th>SSD W / R</th></tr></thead>
+                <tbody id="compareBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">Click "Export This Laptop" or run a benchmark first to add laptops here.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIAGNOSTICS & TOOLS TAB (File Locksmith, Winget, Event Viewer, Hosts) -->
+      <section class="tab" id="tab-tools">
+        <div class="stack">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">File Locksmith (Windows Restart Manager)</span>
+              <span style="font-size:11.5px;color:var(--text-muted);">Find which app is locking a file or folder</span>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+              <input class="input" id="lockPathInput" placeholder="Paste full file or folder path (e.g. C:\Users\...\file.zip)" style="flex:1;" />
+              <button class="btn btn-primary" onclick="checkFileLocks()">Check Locks</button>
+            </div>
+            <div id="lockResults" style="font-size:12.5px;color:var(--text-dim);">Ready — uses Windows native <code>rstrtmgr.dll</code> with zero extra drivers.</div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">App Updates (Winget)</span>
+                <button class="btn btn-sm btn-primary" id="btnWinget" onclick="scanWinget()">Check Updates</button>
+              </div>
+              <div id="wingetStatus" style="font-size:11.5px;color:var(--accent);margin-bottom:8px;">Click Check Updates to scan installed apps via winget.</div>
+              <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+                <table><thead><tr><th>App</th><th>Current → New</th><th style="text-align:right;">Cmd</th></tr></thead><tbody id="wingetBody"></tbody></table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Windows Event Log (Errors & Warnings)</span>
+                <div class="seg" id="evtLogSeg">
+                  <button class="active" data-log="Application">App</button>
+                  <button data-log="System">System</button>
+                </div>
+              </div>
+              <div class="table-wrap" style="max-height:285px;overflow-y:auto;">
+                <table><thead><tr><th>Time / Level</th><th>Source & Message</th></tr></thead><tbody id="evtBody"></tbody></table>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Hosts File Viewer</span>
+                <button class="btn btn-sm btn-ghost" onclick="loadHosts()">Reload</button>
+              </div>
+              <div id="hostsRules" style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">—</div>
+              <div class="pre-box" id="hostsContent">Click Reload or open Diagnostics to read hosts file.</div>
+            </div>
+
+            <div class="card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <span class="card-title">Telemetry Export & Alerts</span>
+              </div>
+              <div style="font-size:12px;color:var(--text-dim);" id="histCountText">Recording live telemetry samples in memory...</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="exportCsv()">Export CSV Log</button>
+                <button class="btn btn-sm" onclick="copyJsonSnapshot()">Copy JSON Snapshot</button>
+                <button class="btn btn-sm" onclick="copySummary()">Copy Text Specs</button>
+              </div>
+              <div class="card-title" style="margin-top:6px;">Smart Alert Notifications</div>
+              <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="alCpu" checked /> High CPU (&gt;90%)</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="alRam" checked /> High RAM (&gt;85%)</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="alBatt" checked /> Low Battery (&lt;20%)</label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CLIPBOARD TAB -->
+      <section class="tab" id="tab-clipboard">
+        <div class="toolbar">
+          <input class="input search-input" id="clipSearch" placeholder="Search clipboard history..." oninput="renderClips()" />
+          <button class="btn btn-sm" id="btnClipPause" onclick="toggleClipPause()">Pause Capture</button>
+          <button class="btn btn-sm btn-danger" style="margin-left:auto;" onclick="clearClips()">Clear Unpinned</button>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:11px;">Stored strictly in memory on this PC. Pause anytime before copying passwords.</div>
+        <div id="clipList" class="clip-list"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Fullscreen HUD Overlay -->
+<div class="hud-overlay" id="hudOverlay" onclick="closeHudOverlay()">
+  <canvas id="hudCanvas"></canvas>
+  <div class="hud-center">
+    <div class="hud-clock" id="hudClock">00:00:00</div>
+    <div class="hud-stats" id="hudStats">CPU 0% · RAM 0% · NET 0 KB/s</div>
+  </div>
+  <div class="hud-hint">PRESS ESC OR CLICK ANYWHERE TO EXIT PULSE HUD</div>
+</div>
+
+<!-- Process Inspector Slide-Over Drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="if(event.target.id==='drawerBackdrop')closeDrawer()">
+  <div class="drawer">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+      <div>
+        <h2 style="font-size:18px;font-weight:700;" id="drName">Process</h2>
+        <div style="font-size:12px;color:var(--text-muted);font-family:var(--mono);" id="drSub">PID —</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="closeDrawer()">✕</button>
+    </div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;" id="drActions"></div>
+    <div class="card" style="padding:13px;">
+      <div class="card-title" style="margin-bottom:9px;">Priority Class</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;" id="drPriorityRow"></div>
+    </div>
+    <div class="card" style="padding:13px;">
+      <div class="card-title" style="margin-bottom:9px;">CPU Core Affinity</div>
+      <div class="affinity-grid" id="drAffinityGrid"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="setAffPreset('all')">All</button>
+        <button class="btn btn-sm" onclick="setAffPreset('even')">Even</button>
+        <button class="btn btn-sm" onclick="setAffPreset('odd')">Odd</button>
+        <button class="btn btn-sm btn-primary" style="margin-left:auto;" onclick="applyAffinity()">Apply Affinity</button>
+      </div>
+    </div>
+    <div class="card" style="padding:13px;">
+      <div class="card-head" style="margin-bottom:7px;">
+        <span class="card-title">Security & Loaded Modules</span>
+        <span class="pill muted" id="drSigPill">Checking...</span>
+      </div>
+      <div class="kv-grid" id="drSecurity"></div>
+      <div class="mod-list" id="drModules" style="margin-top:9px;"></div>
+    </div>
+    <div class="card" style="padding:13px;">
+      <div class="card-title" style="margin-bottom:9px;">Details</div>
+      <div class="kv-grid" id="drDetails"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Command Palette (Ctrl+K) -->
+<div class="palette-backdrop" id="paletteBackdrop" onclick="if(event.target.id==='paletteBackdrop')closePalette()">
+  <div class="palette">
+    <input id="paletteInput" placeholder="Type a command... (e.g. mute, ram, lock, startup, theme)" oninput="renderPalette()" onkeydown="paletteKey(event)" />
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target.id==='modalBackdrop')closeModal()">
+  <div class="modal">
+    <h3 id="modalTitle">Confirm</h3>
+    <p id="modalBody"></p>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-danger" id="modalConfirmBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+const TOKEN = "__PULSE_TOKEN__";
+const RING_C = 2 * Math.PI * 34;
+
+let activeTab = "overview";
+let procSort = "ram";
+let lastProcs = [];
+let portStateFilter = "ALL";
+let lastPorts = [];
+let startupItems = [];
+let svcStateFilter = "ALL";
+let lastClips = [];
+let clipPaused = false;
+let diskMode = "space";
+let scanPollTimer = null;
+let pollTimer = null;
+let refreshMs = 1000;
+let mutedState = false;
+let volTimer = null;
+let briTimer = null;
+let cafActive = false;
+let isAdmin = false;
+let lastDiskPath = "";
+
+const HIST_LEN = 60;
+const cpuHist = new Array(HIST_LEN).fill(0);
+const ramHist = new Array(HIST_LEN).fill(0);
+const downHist = new Array(HIST_LEN).fill(0);
+const upHist = new Array(HIST_LEN).fill(0);
+const wattHist = new Array(HIST_LEN).fill(0);
+const tempHist = new Array(HIST_LEN).fill(0);
+
+const CAT_COLORS = { Video:"#f472b6", Images:"#38bdf8", Audio:"#a78bfa", Archives:"#fbbf24", Installers:"#fb7185", Documents:"#34d399", Code:"#818cf8", Other:"#64748b" };
+const TM_COLORS = ["#0e7490","#4338ca","#0f766e","#b45309","#9f1239","#1d4ed8","#6d28d9","#047857","#a16207","#be185d","#334155","#0369a1"];
+const TAB_META = {
+  overview: ["Command Deck", "Live telemetry & hardware controls"],
+  perf: ["Performance Lab", "Turbo modes, real benchmarks & DNS race"],
+  fun: ["Fun Lab", "Reactive visuals, voice synth, soundboard & games"],
+  processes: ["Processes", "Deep inspector, priority, freeze/resume & tree kill"],
+  disk: ["Disk Radar", "Visual treemap & SHA-256 duplicate finder"],
+  network: ["Network & Ports", "Live ping monitor, adapters & port killer"],
+  startup: ["Startup Apps", "Enable or disable Windows login programs"],
+  services: ["Windows Services", "Inspect, start, stop & restart services"],
+  health: ["Laptop Health & Compare", "Universal battery wear, SMART disks, GPU, Wi-Fi & multi-laptop compare"],
+  tools: ["Diagnostics & Tools", "File Locksmith, winget updates, Event Log & exports"],
+  clipboard: ["Clipboard Vault", "Private local-only history"]
+};
+
+const COMMANDS = [
+  { name: "Go to Command Deck", cat: "Nav", fn: () => switchTab("overview") },
+  { name: "Go to Performance Lab & Benchmarks", cat: "Perf", fn: () => switchTab("perf") },
+  { name: "Go to Fun Lab (Visualizer & Games)", cat: "Fun", fn: () => switchTab("fun") },
+  { name: "ACTIVATE Turbo / Gaming Mode", cat: "Perf", fn: () => setPerfMode("turbo") },
+  { name: "ACTIVATE Quiet / Focus Mode", cat: "Perf", fn: () => setPerfMode("quiet") },
+  { name: "Restore Normal Performance Mode", cat: "Perf", fn: () => setPerfMode("normal") },
+  { name: "Run Full Hardware Benchmark", cat: "Perf", fn: () => { switchTab("perf"); runBench("all"); } },
+  { name: "Run DNS Speed Race", cat: "Perf", fn: () => { switchTab("perf"); runDnsRace(); } },
+  { name: "Launch Fullscreen HUD Screensaver", cat: "Fun", fn: openHudOverlay },
+  { name: "Speak Live PC Status Aloud", cat: "Fun", fn: speakSystemStatus },
+  { name: "Toggle RGB Chroma Cycle Party Mode", cat: "Fun", fn: toggleChroma },
+  { name: "Generate Strong Password & Copy", cat: "Tools", fn: genPassword },
+  { name: "Go to Processes Inspector", cat: "Nav", fn: () => switchTab("processes") },
+  { name: "Go to Disk Radar / Treemap", cat: "Nav", fn: () => switchTab("disk") },
+  { name: "Go to Duplicate File Finder", cat: "Nav", fn: () => { switchTab("disk"); setDiskMode("dups"); } },
+  { name: "Go to Network & Ports", cat: "Nav", fn: () => switchTab("network") },
+  { name: "Go to Startup Apps Manager", cat: "Nav", fn: () => switchTab("startup") },
+  { name: "Go to Windows Services", cat: "Nav", fn: () => switchTab("services") },
+  { name: "Go to Clipboard Vault", cat: "Nav", fn: () => switchTab("clipboard") },
+  { name: "Go to Laptop Health & Battery Wear", cat: "Laptop", fn: () => switchTab("health") },
+  { name: "Open Standalone HTML Laptop Report", cat: "Laptop", fn: exportHtmlReport },
+  { name: "Save Laptop Comparison Profile (.json)", cat: "Laptop", fn: saveLaptopProfile },
+  { name: "Go to Diagnostics (Locksmith / Events / Winget)", cat: "Tools", fn: () => switchTab("tools") },
+  { name: "Toggle ProBalance CPU Guardian", cat: "Perf", fn: toggleProBalance },
+  { name: "Check Winget App Updates", cat: "Tools", fn: () => { switchTab("tools"); scanWinget(); } },
+  { name: "Export Telemetry CSV Log", cat: "Tools", fn: exportCsv },
+  { name: "Copy JSON Hardware Snapshot", cat: "Tools", fn: copyJsonSnapshot },
+  { name: "Free RAM (Trim Working Sets)", cat: "Tune", fn: optimizeRam },
+  { name: "Clean Old Temp Files (>24h)", cat: "Tune", fn: confirmCleanTemp },
+  { name: "Empty Recycle Bin", cat: "Tune", fn: confirmEmptyRecycle },
+  { name: "Flush DNS Resolver Cache", cat: "Network", fn: runFlushDns },
+  { name: "Toggle Mute / Unmute Master Audio", cat: "Audio", fn: toggleMute },
+  { name: "Keep-Awake: Turn ON (1 hour)", cat: "Power", fn: () => setCaffeine(true, 60) },
+  { name: "Keep-Awake: Turn ON (Forever)", cat: "Power", fn: () => setCaffeine(true, 0) },
+  { name: "Keep-Awake: Turn OFF", cat: "Power", fn: () => setCaffeine(false, 0) },
+  { name: "Lock PC Workstation", cat: "Power", fn: () => sysAction("lock") },
+  { name: "Turn Display Off", cat: "Power", fn: () => sysAction("monitor_off") },
+  { name: "Generate Battery Health Report", cat: "Power", fn: () => sysAction("battery_report") },
+  { name: "Open PowerShell Terminal", cat: "System", fn: () => sysAction("terminal") },
+  { name: "Open Device Manager", cat: "System", fn: () => sysAction("devmgmt") },
+  { name: "Open Task Manager", cat: "System", fn: () => sysAction("taskmgr") },
+  { name: "Open Windows Update", cat: "System", fn: () => sysAction("win_update") },
+  { name: "Copy System Specs Summary", cat: "Tools", fn: copySummary },
+  { name: "Theme: Pulse (Cyan / Indigo)", cat: "Theme", fn: () => setTheme("cyan") },
+  { name: "Theme: Matrix (Emerald)", cat: "Theme", fn: () => setTheme("emerald") },
+  { name: "Theme: Solar (Amber)", cat: "Theme", fn: () => setTheme("amber") },
+  { name: "Theme: Crimson (Rose)", cat: "Theme", fn: () => setTheme("rose") },
+  { name: "Relaunch Pulse as Administrator", cat: "System", fn: elevateApp },
+  { name: "Quit Pulse", cat: "App", fn: quitApp }
+];
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "X-Pulse-Token": TOKEN }, opts.headers || {});
+  if (opts.body && typeof opts.body === "object") {
+    headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(opts.body);
+  }
+  const r = await fetch(path, Object.assign({}, opts, { headers }));
+  if (!r.ok) {
+    let msg = "HTTP " + r.status;
+    try { const j = await r.json(); msg = j.message || j.error || msg; } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+function esc(s) { return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function fmtSpeed(bps) { if (bps < 1024) return Math.round(bps) + " B/s"; const kb = bps / 1024; if (kb < 1024) return kb.toFixed(1) + " KB/s"; return (kb / 1024).toFixed(2) + " MB/s"; }
+function toast(msg, type = "ok") {
+  const el = document.createElement("div"); el.className = "toast " + type; el.textContent = msg;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.25s"; setTimeout(() => el.remove(), 260); }, 3400);
+}
+
+let modalAction = null;
+function confirmAction(title, body, label, fn, danger = true) {
+  document.getElementById("modalTitle").textContent = title;
+  document.getElementById("modalBody").textContent = body;
+  const btn = document.getElementById("modalConfirmBtn");
+  btn.textContent = label;
+  btn.className = danger ? "btn btn-danger" : "btn btn-primary";
+  modalAction = fn;
+  document.getElementById("modalBackdrop").classList.add("open");
+}
+function closeModal() { document.getElementById("modalBackdrop").classList.remove("open"); modalAction = null; }
+document.getElementById("modalConfirmBtn").addEventListener("click", async () => { const fn = modalAction; closeModal(); if (fn) await fn(); });
+
+// Theme & Refresh Rate
+let chromaTimer = null;
+let chromaHue = 190;
+function setTheme(t) {
+  stopChroma();
+  document.body.style.removeProperty("--accent");
+  document.body.style.removeProperty("--accent-glow");
+  document.body.dataset.theme = t;
+  localStorage.setItem("pulse_theme", t);
+  document.querySelectorAll(".theme-dot").forEach(d => d.classList.toggle("active", d.dataset.t === t));
+  if (activeTab === "overview") drawCharts();
+}
+function setCustomAccent(hex) {
+  stopChroma();
+  document.body.style.setProperty("--accent", hex);
+  document.body.style.setProperty("--accent-glow", hex + "28");
+  document.querySelectorAll(".theme-dot").forEach(d => d.classList.remove("active"));
+  if (activeTab === "overview") drawCharts();
+}
+function stopChroma() {
+  if (chromaTimer) { clearInterval(chromaTimer); chromaTimer = null; }
+  const b = document.getElementById("btnChroma"); if (b) b.style.color = "var(--text-dim)";
+}
+function toggleChroma() {
+  if (chromaTimer) { stopChroma(); toast("RGB Chroma stopped"); return; }
+  const b = document.getElementById("btnChroma"); if (b) b.style.color = "var(--accent)";
+  chromaTimer = setInterval(() => {
+    chromaHue = (chromaHue + 3) % 360;
+    const col = `hsl(${chromaHue}, 92%, 62%)`;
+    document.body.style.setProperty("--accent", col);
+    document.body.style.setProperty("--accent-glow", `hsla(${chromaHue}, 92%, 62%, 0.16)`);
+  }, 55);
+  toast("RGB Chroma Mode ON!");
+}
+function setRefreshRate(val) {
+  refreshMs = parseInt(val, 10) || 0;
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  if (refreshMs > 0) pollTimer = setInterval(pollMetrics, refreshMs);
+}
+
+// Navigation
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + tab));
+  document.getElementById("pageTitle").textContent = TAB_META[tab][0];
+  document.getElementById("pageSub").textContent = TAB_META[tab][1];
+  if (tab === "overview") { drawCharts(); loadCleanupInfo(); loadControlsState(); }
+  if (tab === "perf") { loadCpuControl(); loadHwSpecs(); loadBenchPB(); loadProBalance(); }
+  if (tab === "fun") { loadVoices(); startVizLoop(); }
+  if (tab === "processes") loadProcesses();
+  if (tab === "disk") loadDiskTargets();
+  if (tab === "network") { loadPorts(); loadPings(); }
+  if (tab === "startup") loadStartup();
+  if (tab === "services") loadServices();
+  if (tab === "health") { loadLaptopHealth(); renderCompareTable(); }
+  if (tab === "tools") { loadEvents("Application"); loadHosts(); loadHistCount(); }
+  if (tab === "clipboard") loadClips();
+}
+
+document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+document.querySelectorAll("#procSort button").forEach(b => b.addEventListener("click", () => {
+  procSort = b.dataset.sort;
+  document.querySelectorAll("#procSort button").forEach(x => x.classList.toggle("active", x === b));
+  loadProcesses();
+}));
+document.querySelectorAll("#portFilter button").forEach(b => b.addEventListener("click", () => {
+  portStateFilter = b.dataset.state;
+  document.querySelectorAll("#portFilter button").forEach(x => x.classList.toggle("active", x === b));
+  renderPorts();
+}));
+document.querySelectorAll("#svcFilter button").forEach(b => b.addEventListener("click", () => {
+  svcStateFilter = b.dataset.state;
+  document.querySelectorAll("#svcFilter button").forEach(x => x.classList.toggle("active", x === b));
+  loadServices();
+}));
+document.querySelectorAll("#diskModeSeg button").forEach(b => b.addEventListener("click", () => setDiskMode(b.dataset.mode)));
+
+// Command Palette
+let palIdx = 0;
+let palFiltered = [];
+function openPalette() {
+  document.getElementById("paletteBackdrop").classList.add("open");
+  const inp = document.getElementById("paletteInput"); inp.value = ""; inp.focus();
+  palIdx = 0; renderPalette();
+}
+function closePalette() { document.getElementById("paletteBackdrop").classList.remove("open"); }
+function renderPalette() {
+  const q = document.getElementById("paletteInput").value.trim().toLowerCase();
+  palFiltered = COMMANDS.filter(c => !q || c.name.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q));
+  if (palIdx >= palFiltered.length) palIdx = 0;
+  document.getElementById("paletteList").innerHTML = palFiltered.map((c, i) =>
+    `<div class="palette-item ${i === palIdx ? 'active' : ''}" onclick="runPalCmd(${i})"><span>${esc(c.name)}</span><span class="palette-cat">${c.cat}</span></div>`
+  ).join("") || `<div style="padding:18px;text-align:center;color:var(--text-muted);">No matching commands</div>`;
+}
+function paletteKey(e) {
+  if (e.key === "ArrowDown") { e.preventDefault(); palIdx = (palIdx + 1) % Math.max(1, palFiltered.length); renderPalette(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); palIdx = (palIdx - 1 + palFiltered.length) % Math.max(1, palFiltered.length); renderPalette(); }
+  else if (e.key === "Enter" && palFiltered[palIdx]) { e.preventDefault(); runPalCmd(palIdx); }
+  else if (e.key === "Escape") closePalette();
+}
+function runPalCmd(i) { const c = palFiltered[i]; closePalette(); if (c) c.fn(); }
+
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
+  if (e.key === "Escape") { closeHudOverlay(); closePalette(); closeDrawer(); closeModal(); return; }
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === "1") switchTab("overview");
+  else if (e.key === "2") switchTab("perf");
+  else if (e.key === "3") switchTab("fun");
+  else if (e.key === "4") switchTab("processes");
+  else if (e.key === "5") switchTab("disk");
+  else if (e.key === "6") switchTab("network");
+  else if (e.key === "7") switchTab("startup");
+  else if (e.key === "8") switchTab("services");
+  else if (e.key === "0" || e.key.toLowerCase() === "h") switchTab("health");
+  else if (e.key === "9") switchTab("tools");
+  else if (e.key === "/") {
+    e.preventDefault();
+    const map = { processes:"procSearch", network:"portSearch", startup:"startupSearch", services:"svcSearch", clipboard:"clipSearch", disk:"customScanPath" };
+    const el = document.getElementById(map[activeTab]); if (el) el.focus();
+  }
+});
+
+// Charts & Rings
+function cssVar(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+function setRing(id, pct, colorVar) {
+  const el = document.getElementById(id);
+  const clamped = Math.max(0, Math.min(100, pct));
+  el.style.strokeDashoffset = RING_C * (1 - clamped / 100);
+  el.style.stroke = clamped >= 88 ? "var(--rose)" : clamped >= 70 ? "var(--amber)" : `var(${colorVar})`;
+}
+
+function drawAreaChart(id, series, maxVal) {
+  const c = document.getElementById(id);
+  if (!c || !c.parentElement) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = c.parentElement.clientWidth, h = c.parentElement.clientHeight;
+  if (w < 10 || h < 10) return;
+  const tw = Math.round(w * dpr), th = Math.round(h * dpr);
+  if (c.width !== tw || c.height !== th) { c.width = tw; c.height = th; }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "rgba(255,255,255,0.06)"; ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) { const y = Math.round(h * i / 4) + 0.5; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+  series.forEach(s => {
+    const step = w / (s.data.length - 1);
+    ctx.beginPath();
+    s.data.forEach((v, i) => {
+      const x = i * step, y = 6 + (h - 10) * (1 - Math.min(1, v / maxVal));
+      if (i === 0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke();
+    ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
+    const g = ctx.createLinearGradient(0,0,0,h); g.addColorStop(0, s.alpha); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.fill();
+  });
+}
+
+function drawCharts() {
+  const a1 = cssVar("--accent") || "#22d3ee";
+  const a2 = cssVar("--accent-2") || "#818cf8";
+  drawAreaChart("cpuRamChart", [{ data: ramHist, color: a2, alpha: a2 + "33" }, { data: cpuHist, color: a1, alpha: a1 + "38" }], 100);
+  const maxN = Math.max(64 * 1024, ...downHist, ...upHist) * 1.15;
+  drawAreaChart("netChart", [{ data: upHist, color: "#fbbf24", alpha: "rgba(251,191,36,0.2)" }, { data: downHist, color: "#34d399", alpha: "rgba(52,211,153,0.24)" }], maxN);
+  const maxWT = Math.max(100, ...tempHist, ...wattHist.map(w => w * 2)) * 1.1;
+  drawAreaChart("wattTempChart", [
+    { data: tempHist, color: "#34d399", alpha: "rgba(52,211,153,0.18)" },
+    { data: wattHist.map(w => w * 2), color: "#fbbf24", alpha: "rgba(251,191,36,0.24)" }
+  ], maxWT);
+}
+window.addEventListener("resize", () => { if (activeTab === "overview") drawCharts(); });
+
+// Metrics Polling (automatically skips work when minimized/hidden OR actively scrolling for locked 119 Hz smoothness!)
+let lastScrollAt = 0;
+document.addEventListener("DOMContentLoaded", () => {
+  const ct = document.querySelector(".content");
+  if (ct) ct.addEventListener("scroll", () => { lastScrollAt = performance.now(); }, { passive: true });
+});
+async function pollMetrics() {
+  if (document.hidden || (performance.now() - lastScrollAt < 350)) return;
+  try {
+    const m = await api("/api/metrics");
+    isAdmin = !!m.isAdmin;
+    document.getElementById("hostName").textContent = m.host;
+    document.getElementById("hostCpu").textContent = m.cpuName;
+    document.getElementById("adminBadge").textContent = isAdmin ? "ADMIN" : "USER";
+    document.getElementById("adminBadge").className = isAdmin ? "pill green" : "pill muted";
+    document.getElementById("btnElevate").style.display = isAdmin ? "none" : "inline-flex";
+    document.getElementById("clipBadge").textContent = m.clipCount;
+    window._liveCpu = m.cpuPct; window._liveRam = m.memPct; window._liveNet = m.netDownBps;
+    window._liveAvailRam = m.memAvailGb; window._liveBatt = m.hasBattery ? m.batteryPct : -1;
+    const pm = (m.perfMode || "normal").toUpperCase();
+    document.getElementById("connBanner").classList.remove("show");
+    if (m.kernel && m.kernel.ok) {
+      document.getElementById("kCommit").textContent = `${m.kernel.commitUsedGb}/${m.kernel.commitLimitGb}G`;
+      document.getElementById("kCache").textContent = `${m.kernel.systemCacheGb} GB`;
+      document.getElementById("kPools").textContent = `${m.kernel.pagedPoolMb}/${m.kernel.nonPagedPoolMb}M`;
+      document.getElementById("kHandles").textContent = m.kernel.handles.toLocaleString();
+      document.getElementById("kThreads").textContent = m.kernel.threads.toLocaleString();
+    }
+    if (m.proBalance) {
+      renderProBalanceBadge(m.proBalance);
+    }
+    checkSmartAlerts(m);
+    const pb = document.getElementById("perfModeBadge");
+    if (pb) {
+      pb.textContent = pm;
+      pb.className = pm === "TURBO" ? "pill rose" : pm === "QUIET" ? "pill green" : "pill muted";
+    }
+    ["normal","turbo","quiet"].forEach(k => {
+      const el = document.getElementById("mode" + k.charAt(0).toUpperCase() + k.slice(1));
+      if (el) el.classList.toggle("active", (m.perfMode || "normal") === k);
+    });
+
+    setRing("cpuRing", m.cpuPct, "--accent");
+    document.getElementById("cpuPctText").textContent = Math.round(m.cpuPct) + "%";
+    document.getElementById("cpuCores").textContent = m.cores + " Cores";
+    document.getElementById("cpuModel").textContent = m.cpuName;
+
+    setRing("ramRing", m.memPct, "--accent-2");
+    document.getElementById("ramPctText").textContent = Math.round(m.memPct) + "%";
+    document.getElementById("ramUsedText").textContent = m.memUsedGb.toFixed(1) + " GB";
+    document.getElementById("ramAvailText").textContent = m.memAvailGb.toFixed(1) + " GB free";
+
+    document.getElementById("netDownText").textContent = "↓ " + fmtSpeed(m.netDownBps);
+    document.getElementById("netUpText").textContent = "↑ " + fmtSpeed(m.netUpBps) + " · " + m.localIp;
+
+    if (m.hasBattery) {
+      document.getElementById("fourthStatLabel").textContent = m.charging ? "Battery · Charging" : "Battery Level";
+      document.getElementById("uptimeText").textContent = m.batteryPct + "%";
+      document.getElementById("fourthStatSub").textContent = `Up ${m.uptime} · ${m.processCount} procs`;
+    } else {
+      document.getElementById("fourthStatLabel").textContent = "Uptime & Procs";
+      document.getElementById("uptimeText").textContent = m.uptime;
+      document.getElementById("fourthStatSub").textContent = `${m.processCount} active processes`;
+    }
+
+    // Caffeine indicator
+    const caf = m.caffeine || {};
+    cafActive = !!caf.active;
+    const cBtn = document.getElementById("cafTopBtn");
+    const cTxt = document.getElementById("cafCountdown");
+    if (cafActive) {
+      const rem = caf.indefinite ? "∞" : `${Math.floor(caf.remainingSec/60)}:${String(caf.remainingSec%60).padStart(2,'0')}`;
+      cBtn.textContent = `Awake: ${rem}`; cBtn.className = "btn btn-sm btn-active"; cTxt.textContent = caf.indefinite ? "Staying awake indefinitely" : `Off in ${rem}`;
+    } else {
+      cBtn.textContent = "Keep Awake: Off"; cBtn.className = "btn btn-sm"; cTxt.textContent = "";
+    }
+
+    // Health banner
+    const banner = document.getElementById("healthBanner");
+    if (m.memPct >= 86 || m.cpuPct >= 88) {
+      banner.className = "status-banner warn";
+      document.getElementById("healthTitle").textContent = "High Resource Load Detected";
+      document.getElementById("healthSub").textContent = `CPU ${m.cpuPct}% · RAM ${m.memPct}% used (${m.memAvailGb.toFixed(1)} GB free). Click Free RAM or inspect Processes.`;
+    } else {
+      banner.className = "status-banner";
+      document.getElementById("healthTitle").textContent = "System Running Smoothly";
+      document.getElementById("healthSub").textContent = `CPU ${m.cpuPct}% · ${m.memAvailGb.toFixed(1)} GB RAM free · ${m.processCount} processes · Up ${m.uptime}`;
+    }
+
+    // Per-core heatmap (reuse existing DOM nodes — zero layout thrash!)
+    const loads = m.coreLoads || [];
+    const maxCore = loads.length ? Math.max(...loads) : 0;
+    document.getElementById("coreSummary").textContent = `Peak core: ${maxCore.toFixed(0)}% across ${loads.length} logical cores`;
+    const cg = document.getElementById("coreGrid");
+    if (cg.children.length !== loads.length) {
+      cg.innerHTML = loads.map((v, i) => `<div class="core-cell"><div class="core-top"><span>C${i}</span><span class="core-val">0%</span></div><div class="core-bar"><div class="core-fill" style="width:2%;background:var(--accent);"></div></div></div>`).join("");
+    }
+    for (let i = 0; i < loads.length; i++) {
+      const v = loads[i];
+      const cell = cg.children[i];
+      cell.querySelector(".core-val").textContent = Math.round(v) + "%";
+      const fill = cell.querySelector(".core-fill");
+      fill.style.width = Math.max(2, v) + "%";
+      fill.style.background = v >= 85 ? "var(--rose)" : v >= 60 ? "var(--amber)" : "var(--accent)";
+    }
+
+    // Drives (only rebuild if drive signature changed!)
+    const drives = m.drives || [];
+    const dSig = drives.map(d => `${d.name}:${d.pct}:${d.freeGb}`).join("|");
+    if (window._lastDriveSig !== dSig) {
+      window._lastDriveSig = dSig;
+      document.getElementById("drivesList").innerHTML = drives.map(d => {
+        const col = d.pct >= 90 ? "var(--rose)" : d.pct >= 75 ? "var(--amber)" : "linear-gradient(90deg,var(--accent),var(--accent-2))";
+        return `<div class="drive-item"><div class="drive-top"><span class="drive-name">${esc(d.name)} <span style="color:var(--text-muted);font-weight:400;">${esc(d.label)}</span></span><span class="drive-free">${d.freeGb} GB free · ${d.pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${d.pct}%;background:${col};"></div></div></div>`;
+      }).join("");
+    }
+
+    cpuHist.push(m.cpuPct); cpuHist.shift();
+    ramHist.push(m.memPct); ramHist.shift();
+    downHist.push(m.netDownBps); downHist.shift();
+    upHist.push(m.netUpBps); upHist.shift();
+
+    // Live Wattage & Temperatures
+    const sn = m.sensors || {};
+    window._liveWatts = sn.watts || 0;
+    window._liveTemp = sn.maxTempC || -1;
+    if (sn.hasPower) {
+      document.getElementById("pwrWattsVal").textContent = `${sn.watts.toFixed(1)} W`;
+      document.getElementById("pwrStatePill").textContent = sn.powerState.toUpperCase();
+      document.getElementById("pwrStatePill").className = sn.charging ? "pill green" : sn.discharging ? "pill amber" : "pill muted";
+      const rt = sn.estRuntimeMin > 0 ? ` · ~${Math.floor(sn.estRuntimeMin/60)}h ${sn.estRuntimeMin%60}m left` : "";
+      document.getElementById("pwrMetaLine").textContent = `${sn.volts.toFixed(2)} V · ${sn.amps.toFixed(2)} A · ${sn.remainingWh.toFixed(1)} Wh${rt}`;
+    } else if (sn.sysPowerMeterW > 0) {
+      document.getElementById("pwrWattsVal").textContent = `${sn.sysPowerMeterW.toFixed(1)} W`;
+      document.getElementById("pwrStatePill").textContent = "POWER METER";
+      document.getElementById("pwrMetaLine").textContent = "AC System Power Meter";
+    } else {
+      document.getElementById("pwrWattsVal").textContent = "AC / N/A";
+      document.getElementById("pwrStatePill").textContent = "NO BATTERY";
+      document.getElementById("pwrMetaLine").textContent = "Laptop battery sensor not exposed on this device";
+    }
+
+    if (sn.hasTemps) {
+      const mx = sn.maxTempC;
+      const tEl = document.getElementById("tempMaxVal");
+      tEl.textContent = `${mx.toFixed(1)} °C`;
+      tEl.style.color = mx >= 80 ? "var(--rose)" : mx >= 65 ? "var(--amber)" : mx >= 50 ? "var(--accent)" : "var(--emerald)";
+      document.getElementById("tempMetaLine").textContent = `Peak · Avg ${sn.avgTempC.toFixed(1)}°C · Min ${sn.minTempC.toFixed(1)}°C (${sn.zoneCount} zones)`;
+      const tb = document.getElementById("thrBadge");
+      tb.textContent = sn.throttledZones > 0 ? `${sn.throttledZones} THROTTLED` : "No Throttle";
+      tb.className = sn.throttledZones > 0 ? "pill rose" : "pill green";
+      const zKey = (sn.zones || []).slice(0, 12).map(z => z.name + ":" + z.tempC.toFixed(1)).join("|") + "|" + (sn.ssdTemps || []).map(s => s.tempC).join(",");
+      if (window._lastZoneSig !== zKey) {
+        window._lastZoneSig = zKey;
+        let zh = (sn.zones || []).slice(0, 12).map(z => {
+          const c = z.tempC;
+          const col = c >= 80 ? "var(--rose)" : c >= 65 ? "var(--amber)" : c >= 50 ? "var(--accent)" : "var(--emerald)";
+          return `<div class="zone-pill"><span class="zone-name">${esc(z.name)}</span><span class="zone-val" style="color:${col};">${c.toFixed(1)}°</span></div>`;
+        }).join("");
+        if (sn.ssdTemps && sn.ssdTemps.length) {
+          zh += sn.ssdTemps.map(sd =>
+            `<div class="zone-pill" style="border-color:rgba(129,140,248,0.4);"><span class="zone-name">NVMe #${esc(sd.deviceId)}</span><span class="zone-val" style="color:var(--accent-2);">${sd.tempC}°</span></div>`
+          ).join("");
+        }
+        document.getElementById("thermalZonesGrid").innerHTML = zh;
+      }
+    } else {
+      document.getElementById("tempMaxVal").textContent = "N/A";
+      document.getElementById("tempMetaLine").textContent = "Thermal zones not exposed by OEM firmware";
+    }
+    wattHist.push(sn.watts || 0); wattHist.shift();
+    tempHist.push(sn.hasTemps ? sn.maxTempC : 0); tempHist.shift();
+
+    if (activeTab === "overview") drawCharts();
+  } catch {
+    document.getElementById("connBanner").classList.add("show");
+  }
+}
+
+// Hardware Controls
+async function loadControlsState() {
+  try {
+    const s = await api("/api/controls/state");
+    if (s.audio && s.audio.available) {
+      document.getElementById("volSlider").value = s.audio.volume;
+      document.getElementById("volText").textContent = s.audio.volume + "%";
+      mutedState = !!s.audio.muted;
+      const mb = document.getElementById("btnMute");
+      mb.textContent = mutedState ? "Muted" : "Mute";
+      mb.className = mutedState ? "btn btn-sm btn-danger" : "btn btn-sm";
+    }
+    if (s.brightness && s.brightness.available) {
+      document.getElementById("briSlider").disabled = false;
+      document.getElementById("briSlider").value = s.brightness.brightness;
+      document.getElementById("briText").textContent = s.brightness.brightness + "%";
+    } else {
+      document.getElementById("briSlider").disabled = true;
+      document.getElementById("briText").textContent = "N/A";
+    }
+    document.getElementById("powerPlansRow").innerHTML = (s.powerPlans || []).map(p =>
+      `<button class="btn btn-sm ${p.active ? 'btn-active' : ''}" onclick='setPowerPlan(${JSON.stringify(p.guid)})'>${esc(p.name)}</button>`
+    ).join("") || `<span style="font-size:12px;color:var(--text-muted);">No power plans exposed</span>`;
+  } catch {}
+}
+function onVolSlide(v) {
+  document.getElementById("volText").textContent = v + "%";
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => api("/api/controls/audio", { method: "POST", body: { volume: parseInt(v,10) } }).catch(()=>{}), 80);
+}
+async function toggleMute() {
+  try {
+    const r = await api("/api/controls/audio", { method: "POST", body: { muted: !mutedState } });
+    mutedState = !!r.muted;
+    const mb = document.getElementById("btnMute");
+    mb.textContent = mutedState ? "Muted" : "Mute";
+    mb.className = mutedState ? "btn btn-sm btn-danger" : "btn btn-sm";
+    toast(mutedState ? "Audio muted" : "Audio unmuted");
+  } catch (e) { toast(e.message, "err"); }
+}
+function onBriSlide(v) {
+  document.getElementById("briText").textContent = v + "%";
+  clearTimeout(briTimer);
+  briTimer = setTimeout(() => api("/api/controls/brightness", { method: "POST", body: { brightness: parseInt(v,10) } }).catch(()=>{}), 120);
+}
+async function setCaffeine(active, minutes) {
+  try { const r = await api("/api/controls/caffeine", { method: "POST", body: { active, minutes } }); toast(r.message); pollMetrics(); }
+  catch (e) { toast(e.message, "err"); }
+}
+function toggleCaffeineQuick() { setCaffeine(!cafActive, cafActive ? 0 : 60); }
+async function setPowerPlan(guid) {
+  try { const r = await api("/api/controls/powerplan", { method: "POST", body: { guid } }); toast(r.message, r.ok ? "ok" : "err"); loadControlsState(); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function sysAction(action) {
+  try { const r = await api("/api/controls/action", { method: "POST", body: { action } }); toast(r.message, r.ok ? "ok" : "err"); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function elevateApp() {
+  try { const r = await api("/api/controls/elevate", { method: "POST" }); toast(r.message, r.ok ? "ok" : "err"); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function optimizeRam() {
+  toast("Trimming unused process memory...");
+  try { const r = await api("/api/memory/optimize", { method: "POST" }); toast(r.message, "ok"); pollMetrics(); }
+  catch (e) { toast(e.message, "err"); }
+}
+
+// Cleanup
+async function loadCleanupInfo() {
+  try {
+    const info = await api("/api/cleanup/info");
+    document.getElementById("tempSizePill").textContent = info.tempText;
+    document.getElementById("tempMeta").textContent = `${info.tempFiles} old files (>24h)`;
+    document.getElementById("rbSizePill").textContent = info.recycleText;
+    document.getElementById("rbMeta").textContent = info.recycleItems > 0 ? `${info.recycleItems} items` : "Empty";
+  } catch {}
+}
+function confirmCleanTemp() { confirmAction("Clean Old Temp Files", "Delete unlocked files older than 24 hours from %TEMP%? Active files are safely skipped.", "Clean Temp", async () => { const r = await api("/api/cleanup/temp", { method:"POST" }); toast(r.message); loadCleanupInfo(); }, false); }
+function confirmEmptyRecycle() { confirmAction("Empty Recycle Bin", "Permanently delete everything in the Windows Recycle Bin?", "Empty Bin", async () => { const r = await api("/api/cleanup/recyclebin", { method:"POST" }); toast(r.message); loadCleanupInfo(); }, true); }
+async function runFlushDns() { const r = await api("/api/actions/flushdns", { method:"POST" }); toast(r.message, r.ok ? "ok" : "err"); }
+async function copySummary() { const r = await api("/api/actions/summary"); await navigator.clipboard.writeText(r.summary); toast("System summary copied!"); }
+
+// Processes + Slide-Over Inspector
+async function loadProcesses() {
+  try {
+    const q = document.getElementById("procSearch").value.trim();
+    const r = await api(`/api/processes?sort=${encodeURIComponent(procSort)}&q=${encodeURIComponent(q)}`);
+    lastProcs = r.items || [];
+    document.getElementById("procCountText").textContent = `${r.shownCount} of ${r.totalCount} processes`;
+    const maxMem = Math.max(500, ...lastProcs.map(p => p.memMb));
+    document.getElementById("procBody").innerHTML = lastProcs.map(p => {
+      const barW = Math.min(100, (p.memMb / maxMem) * 100);
+      const cpuCol = p.cpuPct > 25 ? "var(--rose)" : p.cpuPct > 10 ? "var(--amber)" : "var(--accent)";
+      const badge = p.suspended ? ` <span class="pill amber">FROZEN</span>` : "";
+      const killBtn = p.isProtected ? `<span class="pill muted">System</span>` : `<button class="btn btn-sm btn-danger" onclick='event.stopPropagation();confirmKill(${p.pid},${JSON.stringify(p.name)})'>End</button>`;
+      return `<tr class="clickable" onclick="openProcDrawer(${p.pid})">
+        <td><div class="proc-name">${esc(p.name)}${badge}</div><div class="proc-sub">${esc(p.title || p.path || "Background process")}</div></td>
+        <td class="num" style="color:var(--text-muted);">${p.pid}</td>
+        <td class="num" style="color:${cpuCol};">${p.cpuPct.toFixed(1)}%</td>
+        <td class="num">${p.memMb.toFixed(1)} MB<span class="inline-bar"><span style="width:${barW}%;background:var(--accent-2);"></span></span></td>
+        <td class="num" style="color:var(--text-dim);">${p.threads}</td>
+        <td style="text-align:right;">${killBtn}</td>
+      </tr>`;
+    }).join("");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+async function openProcDrawer(pid) {
+  document.getElementById("drawerBackdrop").classList.add("open");
+  document.getElementById("drName").textContent = "Loading...";
+  document.getElementById("drSub").textContent = "PID " + pid;
+  document.getElementById("drDetails").innerHTML = "";
+  document.getElementById("drActions").innerHTML = "";
+  document.getElementById("drPriorityRow").innerHTML = "";
+  try {
+    const d = await api(`/api/process/details?pid=${pid}`);
+    if (!d.ok) { document.getElementById("drName").textContent = "Unavailable"; document.getElementById("drSub").textContent = d.message; return; }
+    document.getElementById("drName").textContent = d.name;
+    document.getElementById("drSub").textContent = `PID ${d.pid} · Parent ${d.parentPid}${d.suspended ? ' · FROZEN' : ''}`;
+    document.getElementById("drActions").innerHTML = `
+      <button class="btn btn-sm ${d.suspended ? 'btn-green' : 'btn-amber'}" onclick="suspendProc(${d.pid},${!d.suspended})">${d.suspended ? 'Resume' : 'Freeze'}</button>
+      ${d.path ? `<button class="btn btn-sm" onclick='revealPath(${JSON.stringify(d.path)})'>Open Folder</button>` : ''}
+      ${d.path ? `<button class="btn btn-sm" onclick='navigator.clipboard.writeText(${JSON.stringify(d.path)});toast("Path copied!")'>Copy Path</button>` : ''}
+      <button class="btn btn-sm btn-danger" onclick='confirmKill(${d.pid},${JSON.stringify(d.name)})'>End Task</button>
+      <button class="btn btn-sm btn-danger" onclick='confirmKillTree(${d.pid},${JSON.stringify(d.name)})'>Kill Tree</button>
+    `;
+    const prios = ["Idle","BelowNormal","Normal","AboveNormal","High"];
+    document.getElementById("drPriorityRow").innerHTML = prios.map(pr =>
+      `<button class="btn btn-sm ${d.priority === pr ? 'btn-active' : ''}" onclick="setProcPrio(${d.pid},'${pr}')">${pr}</button>`
+    ).join("");
+    document.getElementById("drDetails").innerHTML = `
+      <div class="kv-k">Window Title</div><div class="kv-v">${esc(d.title || "—")}</div>
+      <div class="kv-k">Working Set</div><div class="kv-v">${d.workingSetMb} MB</div>
+      <div class="kv-k">Private Memory</div><div class="kv-v">${d.privateMb} MB</div>
+      <div class="kv-k">Handles / Threads</div><div class="kv-v">${d.handles} / ${d.threads}</div>
+      <div class="kv-k">Started</div><div class="kv-v">${esc(d.started || "—")}</div>
+      <div class="kv-k">Executable</div><div class="kv-v">${esc(d.path || "Protected / Access Denied")}</div>
+      <div class="kv-k">Command Line</div><div class="kv-v">${esc(d.cmdLine || "—")}</div>
+    `;
+    loadDrawerAffinity(pid);
+    loadDrawerSecurity(pid);
+  } catch (e) { toast(e.message, "err"); }
+}
+function closeDrawer() { document.getElementById("drawerBackdrop").classList.remove("open"); }
+async function setProcPrio(pid, priority) { const r = await api("/api/process/priority", { method:"POST", body:{ pid, priority } }); toast(r.message, r.ok ? "ok" : "err"); if (r.ok) openProcDrawer(pid); }
+async function suspendProc(pid, suspend) { const r = await api("/api/process/suspend", { method:"POST", body:{ pid, suspend } }); toast(r.message, r.ok ? "ok" : "err"); if (r.ok) { openProcDrawer(pid); loadProcesses(); } }
+function confirmKill(pid, name) { confirmAction("End Process", `Terminate "${name}" (PID ${pid})?`, "End Task", async () => { const r = await api("/api/process/kill", { method:"POST", body:{ pid } }); toast(r.message, r.ok ? "ok" : "err"); closeDrawer(); if (activeTab === "processes") loadProcesses(); if (activeTab === "network") loadPorts(); }, true); }
+function confirmKillTree(pid, name) { confirmAction("Kill Process Tree", `Terminate "${name}" (PID ${pid}) AND all child processes spawned by it?`, "Kill Tree", async () => { const r = await api("/api/process/killtree", { method:"POST", body:{ pid } }); toast(r.message, r.ok ? "ok" : "err"); closeDrawer(); loadProcesses(); }, true); }
+async function revealPath(path) { await api("/api/process/reveal", { method:"POST", body:{ path } }); }
+
+// Disk Radar + Treemap + Duplicates
+let diskTargetsLoaded = false;
+function setDiskMode(mode) {
+  diskMode = mode;
+  document.querySelectorAll("#diskModeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  document.getElementById("btnScan").textContent = mode === "dups" ? "Find Duplicates" : "Analyze";
+  document.getElementById("diskResults").style.display = "none";
+  document.getElementById("dupResults").style.display = "none";
+  document.getElementById("diskEmpty").style.display = "block";
+}
+async function loadDiskTargets() {
+  if (diskTargetsLoaded) return;
+  try {
+    const r = await api("/api/disk/targets");
+    document.getElementById("diskTargetChips").innerHTML = (r.targets || []).map(t =>
+      `<button class="chip" onclick='document.getElementById("customScanPath").value=${JSON.stringify(t.path)};runDiskAction()'>${esc(t.label)}</button>`
+    ).join("");
+    diskTargetsLoaded = true;
+  } catch {}
+}
+async function runDiskAction() {
+  const path = document.getElementById("customScanPath").value.trim();
+  if (!path) { toast("Pick a folder chip or enter a path.", "err"); return; }
+  lastDiskPath = path;
+  document.getElementById("btnScan").disabled = true;
+  if (scanPollTimer) clearInterval(scanPollTimer);
+  try {
+    if (diskMode === "dups") {
+      await api("/api/disk/dups/scan", { method:"POST", body:{ path } });
+      scanPollTimer = setInterval(pollDupStatus, 550);
+    } else {
+      await api("/api/disk/scan", { method:"POST", body:{ path } });
+      scanPollTimer = setInterval(pollScanStatus, 550);
+    }
+  } catch (e) { document.getElementById("btnScan").disabled = false; toast(e.message, "err"); }
+}
+async function pollScanStatus() {
+  const s = await api("/api/disk/status");
+  document.getElementById("scanStatusText").textContent = s.progress;
+  if (!s.running) { clearInterval(scanPollTimer); document.getElementById("btnScan").disabled = false; if (s.result) renderDiskResult(s.result); }
+}
+async function pollDupStatus() {
+  const s = await api("/api/disk/dups/status");
+  document.getElementById("scanStatusText").textContent = s.progress;
+  if (!s.running) { clearInterval(scanPollTimer); document.getElementById("btnScan").disabled = false; if (s.result) renderDupResult(s.result); }
+}
+function renderDiskResult(res) {
+  document.getElementById("diskEmpty").style.display = "none";
+  document.getElementById("dupResults").style.display = "none";
+  document.getElementById("diskResults").style.display = "flex";
+  document.getElementById("scanRootLabel").textContent = res.root;
+  document.getElementById("scanSummaryMeta").textContent = `${res.totalText} · ${res.fileCount.toLocaleString()} files (${(res.elapsedMs/1000).toFixed(1)}s)`;
+  document.getElementById("catStackedBar").innerHTML = res.categories.map(c => `<div style="width:${Math.max(1,c.pct)}%;background:${CAT_COLORS[c.name]||'#64748b'};" title="${esc(c.name)}: ${c.sizeText}"></div>`).join("");
+  document.getElementById("catLegend").innerHTML = res.categories.map(c => `<div class="cat-item"><i class="legend-dot" style="background:${CAT_COLORS[c.name]||'#64748b'};margin:0;"></i><b>${esc(c.name)}</b> ${c.sizeText} (${c.pct}%)</div>`).join("");
+  document.getElementById("folderTreemap").innerHTML = res.folders.map((f, i) => {
+    const grow = Math.max(8, Math.round(f.pct * 10));
+    const bg = TM_COLORS[i % TM_COLORS.length];
+    return `<div class="tm-box" style="flex:${grow} 1 ${Math.max(105, f.pct*3)}px;background:${bg};" title="${esc(f.name)} — ${f.sizeText} (${f.pct}%)" onclick='revealPath(${JSON.stringify(f.path)})'>
+      <div class="tm-name">${esc(f.name)}</div><div class="tm-size">${f.sizeText} · ${f.pct}%</div>
+    </div>`;
+  }).join("");
+  document.getElementById("bigFilesBody").innerHTML = res.files.map(f =>
+    `<tr><td><div class="proc-name" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(f.path)}">${esc(f.name)}</div><div class="proc-sub">${esc(f.category)} · ${f.modified}</div></td><td class="num">${f.sizeText}</td><td style="text-align:right;white-space:nowrap;"><button class="btn btn-sm btn-ghost" onclick='revealPath(${JSON.stringify(f.path)})'>Open</button><button class="btn btn-sm btn-danger" onclick='confirmRecycle(${JSON.stringify(f.path)},${JSON.stringify(f.name)},${JSON.stringify(f.sizeText)})'>Bin</button></td></tr>`
+  ).join("");
+}
+function renderDupResult(res) {
+  document.getElementById("diskEmpty").style.display = "none";
+  document.getElementById("diskResults").style.display = "none";
+  document.getElementById("dupResults").style.display = "flex";
+  document.getElementById("dupWastePill").textContent = `${res.wastedText} wasted in ${res.groupCount} groups`;
+  document.getElementById("dupGroupsList").innerHTML = res.groups.map(g =>
+    `<div class="dup-group">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:12px;"><b>${g.files.length} identical copies × ${g.sizeText}</b><span class="pill amber">Wastes ${g.wasteText}</span></div>
+      ${g.files.map(fp => `<div class="dup-file"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(fp)}">${esc(fp)}</span><div style="display:flex;gap:5px;flex-shrink:0;"><button class="btn btn-sm btn-ghost" onclick='revealPath(${JSON.stringify(fp)})'>Open</button><button class="btn btn-sm btn-danger" onclick='confirmRecycle(${JSON.stringify(fp)},${JSON.stringify(fp.split("\\\\").pop())},${JSON.stringify(g.sizeText)})'>Bin</button></div></div>`).join("")}
+    </div>`
+  ).join("") || `<div class="empty"><div class="empty-title">Zero duplicates found!</div><p>Scanned ${res.scannedFiles.toLocaleString()} files in ${(res.elapsedMs/1000).toFixed(1)}s.</p></div>`;
+}
+function confirmRecycle(path, name, size) {
+  confirmAction("Move to Recycle Bin", `Send "${name}" (${size}) to the Recycle Bin?`, "Move to Bin", async () => {
+    const r = await api("/api/disk/recycle", { method:"POST", body:{ path } }); toast(r.message, r.ok ? "ok" : "err"); if (r.ok) runDiskAction();
+  }, true);
+}
+
+// Network & Pings
+async function loadPings() {
+  try {
+    const r = await api("/api/network/pings");
+    document.getElementById("pingsRow").innerHTML = (r.pings || []).map(p => {
+      const col = !p.ok ? "var(--rose)" : p.ms > 100 ? "var(--amber)" : "var(--emerald)";
+      return `<div class="card"><div class="gauge-k">${esc(p.label)} · ${esc(p.host)}</div><div class="ping-ms" style="color:${col};">${p.ok ? p.ms + " ms" : "Timeout"}</div></div>`;
+    }).join("");
+  } catch {}
+}
+async function loadPorts() {
+  try {
+    const r = await api("/api/ports"); lastPorts = r.connections || [];
+    document.getElementById("adaptersRow").innerHTML = (r.adapters || []).map(a =>
+      `<div class="card"><div class="gauge-k">${esc(a.name)} · ${a.speedMbps > 0 ? a.speedMbps + ' Mbps' : 'Active'}</div><div class="mini-stat-val" style="font-size:16px;font-family:var(--mono);">${esc(a.ip || 'No IPv4')}</div><div class="mini-stat-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(a.desc)}</div></div>`
+    ).join("");
+    renderPorts();
+  } catch {}
+}
+function renderPorts() {
+  const q = document.getElementById("portSearch").value.trim().toLowerCase();
+  const rows = lastPorts.filter(c => (portStateFilter === "ALL" || c.state === portStateFilter) && (!q || String(c.port).includes(q) || c.process.toLowerCase().includes(q) || c.localAddr.toLowerCase().includes(q)));
+  document.getElementById("portsBody").innerHTML = rows.map(c =>
+    `<tr><td>${c.state === "LISTENING" ? '<span class="pill green">LISTENING</span>' : '<span class="pill indigo">ESTABLISHED</span>'}</td><td class="num" style="color:var(--accent);font-weight:700;">:${c.port}</td><td style="font-family:var(--mono);font-size:11.5px;">${esc(c.localAddr)}</td><td style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);">${esc(c.remote)}</td><td class="proc-name">${esc(c.process)}</td><td class="num" style="color:var(--text-muted);">${c.pid}</td><td style="text-align:right;">${c.isProtected ? '<span class="pill muted">Sys</span>' : `<button class="btn btn-sm btn-danger" onclick='confirmKill(${c.pid},${JSON.stringify(c.process)})'>Kill</button>`}</td></tr>`
+  ).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No matching connections</td></tr>`;
+}
+
+// Startup Apps
+async function loadStartup() {
+  try { const r = await api("/api/startup"); startupItems = r.items || []; renderStartup(); } catch {}
+}
+function renderStartup() {
+  const q = document.getElementById("startupSearch").value.trim().toLowerCase();
+  const rows = startupItems.filter(i => !q || i.name.toLowerCase().includes(q) || i.command.toLowerCase().includes(q));
+  document.getElementById("startupBody").innerHTML = rows.map(i =>
+    `<tr>
+      <td><button class="switch ${i.enabled ? 'on' : ''}" onclick='toggleStartup(${JSON.stringify(i.scope)},${JSON.stringify(i.keyName)},${!i.enabled})' title="${i.enabled ? 'Disable' : 'Enable'}"></button></td>
+      <td class="proc-name">${esc(i.name)}</td>
+      <td><span class="pill ${i.scope==='HKLM'?'amber':'indigo'}">${esc(i.scopeLabel)}</span></td>
+      <td style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);max-width:480px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(i.command)}">${esc(i.command)}</td>
+    </tr>`
+  ).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px;">No startup entries found</td></tr>`;
+}
+async function toggleStartup(scope, keyName, enable) {
+  const r = await api("/api/startup/toggle", { method:"POST", body:{ scope, keyName, enable } });
+  toast(r.message, r.ok ? "ok" : "err"); loadStartup();
+}
+
+// Services
+async function loadServices() {
+  try {
+    const q = document.getElementById("svcSearch").value.trim();
+    const r = await api(`/api/services?q=${encodeURIComponent(q)}&state=${encodeURIComponent(svcStateFilter)}`);
+    document.getElementById("svcAdminNote").style.display = r.isAdmin ? "none" : "block";
+    document.getElementById("svcBody").innerHTML = (r.items || []).map(s => {
+      const running = s.status === "Running";
+      return `<tr>
+        <td><div class="proc-name">${esc(s.displayName)}</div><div class="proc-sub" style="font-family:var(--mono);">${esc(s.name)}</div></td>
+        <td><span class="pill ${running ? 'green' : 'muted'}">${esc(s.status)}</span></td>
+        <td style="color:var(--text-dim);font-size:12px;">${esc(s.startType)}</td>
+        <td style="text-align:right;white-space:nowrap;">
+          ${running
+            ? `<button class="btn btn-sm btn-amber" onclick='svcCtrl(${JSON.stringify(s.name)},"restart")'>Restart</button> ${s.canStop ? `<button class="btn btn-sm btn-danger" onclick='svcCtrl(${JSON.stringify(s.name)},"stop")'>Stop</button>` : ''}`
+            : `<button class="btn btn-sm btn-green" onclick='svcCtrl(${JSON.stringify(s.name)},"start")'>Start</button>`}
+        </td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px;">No matching services</td></tr>`;
+  } catch {}
+}
+async function svcCtrl(name, action) {
+  toast(`${action}ing ${name}...`);
+  const r = await api("/api/services/control", { method:"POST", body:{ name, action } });
+  toast(r.message, r.ok ? "ok" : "err"); loadServices();
+}
+
+// Clipboard
+async function loadClips() {
+  try {
+    const r = await api("/api/clipboard"); lastClips = r.items || []; clipPaused = !!r.paused;
+    document.getElementById("btnClipPause").textContent = clipPaused ? "Resume Capture" : "Pause Capture";
+    document.getElementById("btnClipPause").className = clipPaused ? "btn btn-sm btn-primary" : "btn btn-sm";
+    document.getElementById("clipBadge").textContent = lastClips.length;
+    renderClips();
+  } catch {}
+}
+function renderClips() {
+  const q = document.getElementById("clipSearch").value.trim().toLowerCase();
+  const sorted = lastClips.filter(c => !q || c.text.toLowerCase().includes(q)).slice().sort((a,b) => (b.pinned?1:0)-(a.pinned?1:0));
+  document.getElementById("clipList").innerHTML = sorted.map(c =>
+    `<div class="clip-card ${c.pinned?'pinned':''}"><div class="clip-text">${esc(c.text)}</div><div class="clip-meta"><span>${c.pinned?'Pinned · ':''}${c.timestamp} · ${c.length} chars</span><div style="display:flex;gap:5px;"><button class="btn btn-sm btn-ghost" onclick='pinClip(${JSON.stringify(c.id)})'>${c.pinned?'Unpin':'Pin'}</button><button class="btn btn-sm btn-primary" onclick='copyClip(${JSON.stringify(c.id)})'>Copy</button><button class="btn btn-sm btn-danger" onclick='deleteClip(${JSON.stringify(c.id)})'>Del</button></div></div></div>`
+  ).join("") || `<div class="empty card"><div class="empty-title">${clipPaused ? 'Capture is paused' : 'Clipboard Vault is empty'}</div><p>Copy any text anywhere on your PC and it appears here instantly.</p></div>`;
+}
+async function toggleClipPause() { const r = await api("/api/clipboard/pause", { method:"POST", body:{ paused: !clipPaused } }); toast(r.paused ? "Capture paused" : "Capture resumed"); loadClips(); }
+async function copyClip(id) { await api("/api/clipboard/copy", { method:"POST", body:{ id } }); toast("Copied back!"); }
+async function pinClip(id) { await api("/api/clipboard/pin", { method:"POST", body:{ id } }); loadClips(); }
+async function deleteClip(id) { await api("/api/clipboard/delete", { method:"POST", body:{ id } }); loadClips(); }
+async function clearClips() { await api("/api/clipboard/clear", { method:"POST" }); toast("Cleared unpinned items"); loadClips(); }
+
+function quitApp() { confirmAction("Quit Pulse", "Stop Pulse SUITE and close the system tray icon?", "Quit Pulse", async () => { try { await api("/api/quit", { method:"POST" }); } catch {} window.close(); }, true); }
+
+// ============ PERFORMANCE LAB ============
+async function setPerfMode(mode) {
+  toast(`Switching to ${mode.toUpperCase()} mode...`);
+  try {
+    const r = await api("/api/perf/mode", { method: "POST", body: { mode } });
+    toast(r.message, r.ok ? "ok" : "err");
+    pollMetrics(); loadControlsState(); loadCpuControl();
+  } catch (e) { toast(e.message, "err"); }
+}
+
+// Direct Windows CPU Power & Performance Controls (powrprof.dll)
+let cpuState = null, cpuTarget = null;
+function setCpuTarget(t) {
+  cpuTarget = t;
+  if (cpuState) renderCpuControl(cpuState);
+}
+function renderCpuControl(s) {
+  if (!s || !s.ok) return;
+  cpuState = s;
+  if (!cpuTarget) cpuTarget = s.onAc ? "ac" : "dc";
+
+  const lp = document.getElementById("cpuPowerLinePill");
+  if (lp) {
+    lp.textContent = s.onAc ? "Plugged in (AC)" : "On Battery (DC)";
+    lp.className = s.onAc ? "pill green" : "pill amber";
+  }
+  const es = document.getElementById("cpuEnergySaverPill");
+  if (es) es.style.display = s.energySaverActive ? "" : "none";
+
+  const tac = document.getElementById("cpuTargetAc"), tdc = document.getElementById("cpuTargetDc");
+  if (tac) tac.className = cpuTarget === "ac" ? "btn btn-sm btn-active" : "btn btn-sm";
+  if (tdc) tdc.className = cpuTarget === "dc" ? "btn btn-sm btn-active" : "btn btn-sm";
+
+  const eff = document.getElementById("cpuOverlayEffNote");
+  if (eff) eff.textContent = s.energySaverActive ? `· effective: ${s.effectiveOverlayLabel}` : `· active: ${s.configuredOverlayLabel}`;
+
+  const ovMap = { efficiency: "ovEfficiency", balanced: "ovBalanced", performance: "ovPerformance" };
+  Object.keys(ovMap).forEach(k => {
+    const btn = document.getElementById(ovMap[k]);
+    if (btn) btn.className = s.configuredOverlay === k ? "btn btn-sm btn-active" : "btn btn-sm";
+  });
+
+  const p = s[cpuTarget] || {};
+  const setRange = (slId, valId, v) => {
+    const sl = document.getElementById(slId), tx = document.getElementById(valId);
+    if (!sl || !tx) return;
+    if (v === undefined || v < 0) { sl.disabled = true; tx.textContent = "N/A"; }
+    else { sl.disabled = false; if (document.activeElement !== sl) sl.value = v; tx.textContent = v + "%"; }
+  };
+  setRange("cpuMinSlider", "cpuMinVal", p.minState);
+  setRange("cpuMaxSlider", "cpuMaxVal", p.maxState);
+  setRange("cpuEppSlider", "cpuEppVal", p.epp);
+  setRange("cpuCoresSlider", "cpuCoresVal", p.minCores);
+
+  const bSel = document.getElementById("cpuBoostSel");
+  if (bSel) {
+    if (p.boostMode === undefined || p.boostMode < 0) bSel.disabled = true;
+    else { bSel.disabled = false; if (document.activeElement !== bSel) bSel.value = String(p.boostMode); }
+  }
+  const cSel = document.getElementById("cpuCoolSel");
+  if (cSel) {
+    if (p.cooling === undefined || p.cooling < 0) cSel.disabled = true;
+    else { cSel.disabled = false; if (document.activeElement !== cSel) cSel.value = String(p.cooling); }
+  }
+
+  const hint = document.getElementById("cpuProfileHint");
+  if (hint) {
+    hint.textContent = cpuTarget === "ac"
+      ? (s.onAc ? "Editing active Plugged-in (AC) profile" : "Editing Plugged-in (AC) profile — takes effect on charger")
+      : (!s.onAc ? "Editing active Battery (DC) profile" : "Editing Battery (DC) profile — takes effect unplugged");
+  }
+  const rb = document.getElementById("cpuRestoreBtn");
+  if (rb) rb.disabled = !s.hasBackup;
+
+  const oemBox = document.getElementById("cpuOemBox");
+  if (oemBox && s.oem && s.oem.found) {
+    oemBox.style.display = "flex";
+    document.getElementById("cpuOemTitle").textContent = `${s.oem.name}${s.oem.hotkey ? " · Hotkey " + s.oem.hotkey : ""}`;
+    document.getElementById("cpuOemNote").textContent = s.oem.note;
+    document.getElementById("cpuOemBtn").textContent = `Open ${s.oem.name}`;
+  } else if (oemBox) {
+    oemBox.style.display = "none";
+  }
+}
+async function loadCpuControl() {
+  try { renderCpuControl(await api("/api/cpu/state")); } catch {}
+}
+async function setCpuOverlay(overlay) {
+  try {
+    const r = await api("/api/cpu/overlay", { method: "POST", body: { overlay } });
+    renderCpuControl(r);
+    toast(r.message || "Power mode updated.", r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function setCpuSetting(key, val) {
+  const t = cpuTarget || (cpuState && cpuState.onAc ? "ac" : "dc");
+  try {
+    const r = await api("/api/cpu/set", { method: "POST", body: { target: t, key, value: parseInt(val, 10) } });
+    renderCpuControl(r);
+    toast(r.message || "CPU setting updated.", r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function applyCpuPreset(preset) {
+  const t = cpuTarget || (cpuState && cpuState.onAc ? "ac" : "dc");
+  try {
+    const r = await api("/api/cpu/preset", { method: "POST", body: { target: t, preset } });
+    renderCpuControl(r);
+    toast(r.message || "Preset applied.", r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function restoreCpuBackup() {
+  try {
+    const r = await api("/api/cpu/restore", { method: "POST" });
+    renderCpuControl(r);
+    toast(r.message || "Restored original CPU settings.", r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function openOemApp() {
+  try {
+    const r = await api("/api/cpu/open-oem", { method: "POST" });
+    toast(r.message || "Launching vendor app...", r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+async function loadHwSpecs() {
+  try {
+    const s = await api("/api/perf/specs");
+    document.getElementById("hwSpecsGrid").innerHTML = `
+      <div class="kv-k">PC Model</div><div class="kv-v">${esc(s.model || "Windows PC")}</div>
+      <div class="kv-k">Motherboard</div><div class="kv-v">${esc(s.board)}</div>
+      <div class="kv-k">GPU</div><div class="kv-v">${esc((s.gpus||[]).join(" · ") || "Integrated")}</div>
+      <div class="kv-k">RAM Modules</div><div class="kv-v">${esc(s.ramDetail)}</div>
+      <div class="kv-k">OS Mode</div><div class="kv-v">${s.os64 ? "64-bit Windows" : "32-bit Windows"}</div>
+    `;
+  } catch {}
+}
+
+let benchPoll = null;
+function loadBenchPB() {
+  const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
+  if (pb.single) document.getElementById("bSingleSub").textContent = `pts · PB: ${pb.single}`;
+  if (pb.ram) document.getElementById("bRamSub").textContent = `GB/s · PB: ${pb.ram}`;
+}
+async function runBench(kind) {
+  document.getElementById("btnBenchAll").disabled = true;
+  document.getElementById("benchStatus").textContent = "Starting " + kind + " benchmark...";
+  try {
+    await api("/api/perf/bench/start", { method: "POST", body: { kind } });
+    if (benchPoll) clearInterval(benchPoll);
+    benchPoll = setInterval(async () => {
+      const s = await api("/api/perf/bench/status");
+      document.getElementById("benchStatus").textContent = s.status;
+      if (!s.running) {
+        clearInterval(benchPoll);
+        document.getElementById("btnBenchAll").disabled = false;
+        if (s.result) {
+          const r = s.result;
+          const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
+          if (r.cpuSingleScore) {
+            pb.single = Math.max(pb.single || 0, r.cpuSingleScore);
+            document.getElementById("bSingle").textContent = r.cpuSingleScore.toLocaleString();
+            document.getElementById("bSingleSub").textContent = `${r.cpuSingleMs} ms · PB: ${pb.single.toLocaleString()}`;
+            document.getElementById("bMulti").textContent = r.cpuMultiScore.toLocaleString();
+            document.getElementById("bMultiSub").textContent = `${r.cpuMultiMs} ms · ${r.cpuScaling}× scaling`;
+          }
+          if (r.ramGbps) {
+            pb.ram = Math.max(pb.ram || 0, r.ramGbps);
+            document.getElementById("bRam").textContent = r.ramGbps + " GB/s";
+            document.getElementById("bRamSub").textContent = `Sequential · PB: ${pb.ram}`;
+          }
+          if (r.diskWriteMbps) {
+            document.getElementById("bDisk").textContent = `${r.diskWriteMbps} / ${r.diskReadMbps}`;
+            document.getElementById("bDiskSub").textContent = "MB/s Write / Read";
+          }
+          localStorage.setItem("pulse_bench_pb", JSON.stringify(pb));
+          toast("Benchmark complete!");
+          playSynth("powerup");
+        }
+      }
+    }, 350);
+  } catch (e) { document.getElementById("btnBenchAll").disabled = false; toast(e.message, "err"); }
+}
+
+async function runDnsRace() {
+  document.getElementById("dnsRaceList").innerHTML = `<div style="color:var(--accent);font-size:12.5px;">Racing 5 DNS providers...</div>`;
+  try {
+    const r = await api("/api/perf/dnsrace");
+    const items = r.results || [];
+    const maxMs = Math.max(50, ...items.filter(x=>x.ok).map(x=>x.avgMs));
+    document.getElementById("dnsRaceList").innerHTML = items.map((d, idx) => {
+      const pct = d.ok ? Math.max(8, (d.avgMs / maxMs) * 100) : 100;
+      const col = idx === 0 && d.ok ? "var(--emerald)" : d.ok ? "var(--accent)" : "var(--rose)";
+      return `<div class="drive-item"><div class="drive-top"><span class="drive-name">${idx===0 && d.ok ? '🏆 ' : ''}${esc(d.name)} <span style="color:var(--text-muted);font-family:var(--mono);font-size:11px;">${d.ip}</span></span><span class="drive-free" style="color:${col};font-weight:700;">${d.ok ? d.avgMs + ' ms avg' : 'Timeout'}</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div></div>`;
+    }).join("");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+// ============ FUN LAB ============
+let vizMode = "wave";
+let vizRunning = false;
+let vizMouseX = 0.5, vizMouseY = 0.5;
+let hudOpen = false;
+const matrixCols = [];
+const particles = Array.from({ length: 58 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random()-0.5)*0.004, vy: (Math.random()-0.5)*0.004 }));
+const stars = Array.from({ length: 130 }, () => ({ x: Math.random()*2-1, y: Math.random()*2-1, z: Math.random() }));
+
+document.querySelectorAll("#vizModeSeg button").forEach(b => b.addEventListener("click", () => {
+  vizMode = b.dataset.v;
+  document.querySelectorAll("#vizModeSeg button").forEach(x => x.classList.toggle("active", x === b));
+}));
+document.addEventListener("mousemove", e => { vizMouseX = e.clientX / Math.max(1, window.innerWidth); vizMouseY = e.clientY / Math.max(1, window.innerHeight); });
+
+function startVizLoop() {
+  if (vizRunning) return;
+  vizRunning = true;
+  let t = 0;
+  function frame() {
+    if (document.hidden || (activeTab !== "fun" && !hudOpen)) { vizRunning = false; return; }
+    t += 0.03 + ((window._liveCpu || 5) / 100) * 0.09;
+    const cpu = window._liveCpu || 10;
+    const accent = cssVar("--accent") || "#22d3ee";
+    const accent2 = cssVar("--accent-2") || "#818cf8";
+    if (activeTab === "fun") {
+      renderVizCanvas(document.getElementById("funViz"), t, cpu, accent, accent2);
+      const l = document.getElementById("vizHudLeft");
+      if (l) l.textContent = `CPU ${Math.round(cpu)}% · RAM ${Math.round(window._liveRam||0)}% · ${vizMode.toUpperCase()}`;
+    }
+    if (hudOpen) {
+      renderVizCanvas(document.getElementById("hudCanvas"), t, cpu, accent, accent2);
+      const d = new Date();
+      document.getElementById("hudClock").textContent = d.toTimeString().slice(0, 8);
+      document.getElementById("hudStats").textContent = `CPU ${Math.round(cpu)}% · RAM ${Math.round(window._liveRam||0)}% · ↓ ${fmtSpeed(window._liveNet||0)}`;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function renderVizCanvas(c, t, cpu, accent, accent2) {
+  if (!c || !c.parentElement) return;
+  const w = c.parentElement.clientWidth, h = c.parentElement.clientHeight;
+  if (w < 10 || h < 10) return;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext("2d");
+  const energy = 0.35 + (cpu / 100) * 1.45;
+
+  if (vizMode === "matrix") {
+    ctx.fillStyle = "rgba(3,5,10,0.14)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = accent;
+    ctx.font = "14px Cascadia Code, Consolas, monospace";
+    const cols = Math.floor(w / 16);
+    for (let i = 0; i < cols; i++) {
+      if (matrixCols[i] == null) matrixCols[i] = Math.random() * h / 16;
+      const ch = "01PULSEPROABCDEFXYZ"[Math.floor(Math.random()*19)];
+      ctx.fillText(ch, i * 16, matrixCols[i] * 16);
+      if (matrixCols[i] * 16 > h && Math.random() > 0.96) matrixCols[i] = 0;
+      matrixCols[i] += 0.65 * energy;
+    }
+    return;
+  }
+
+  ctx.fillStyle = "rgba(5,7,12,0.28)";
+  ctx.fillRect(0, 0, w, h);
+
+  if (vizMode === "wave") {
+    for (let layer = 0; layer < 4; layer++) {
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 6) {
+        const norm = x / w;
+        const amp = (18 + layer * 10) * energy;
+        const y = h/2 + Math.sin(norm * (6 + layer*2) + t + layer*0.9) * amp * Math.sin(norm * Math.PI)
+                      + Math.cos(norm * 13 - t * 1.3 + vizMouseX * 4) * (amp * 0.35);
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = layer % 2 === 0 ? accent : accent2;
+      ctx.globalAlpha = 0.85 - layer * 0.16;
+      ctx.lineWidth = 2.6 - layer * 0.3;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else if (vizMode === "particles") {
+    const spd = 0.6 + energy * 1.4;
+    particles.forEach(p => {
+      p.x += p.vx * spd; p.y += p.vy * spd;
+      if (p.x < 0 || p.x > 1) p.vx *= -1;
+      if (p.y < 0 || p.y > 1) p.vy *= -1;
+    });
+    for (let i = 0; i < particles.length; i++) {
+      const a = particles[i], ax = a.x*w, ay = a.y*h;
+      ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(ax, ay, 2.5, 0, Math.PI*2); ctx.fill();
+      for (let j = i+1; j < particles.length; j++) {
+        const b = particles[j], bx = b.x*w, by = b.y*h;
+        const d = Math.hypot(ax-bx, ay-by);
+        if (d < 110) {
+          ctx.strokeStyle = accent2; ctx.globalAlpha = (1 - d/110) * 0.5;
+          ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  } else if (vizMode === "warp") {
+    const cx = w * (0.35 + vizMouseX * 0.3), cy = h * (0.35 + vizMouseY * 0.3);
+    stars.forEach(st => {
+      st.z -= 0.012 * energy;
+      if (st.z <= 0.02) { st.x = Math.random()*2-1; st.y = Math.random()*2-1; st.z = 1; }
+      const sx = cx + (st.x / st.z) * w * 0.45, sy = cy + (st.y / st.z) * h * 0.45;
+      const r = Math.max(0.8, (1 - st.z) * 3.8);
+      ctx.fillStyle = st.z < 0.4 ? "#fff" : accent;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI*2); ctx.fill();
+    });
+  }
+}
+
+function openHudOverlay() { hudOpen = true; document.getElementById("hudOverlay").classList.add("open"); startVizLoop(); }
+function closeHudOverlay() { hudOpen = false; document.getElementById("hudOverlay").classList.remove("open"); }
+
+// Voice Synthesizer
+let voicesLoaded = false;
+async function loadVoices() {
+  if (voicesLoaded) return;
+  try {
+    const r = await api("/api/fun/voices");
+    document.getElementById("voiceSelect").innerHTML = (r.voices||[]).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+    voicesLoaded = true;
+  } catch {}
+}
+async function speakNow() {
+  try {
+    const text = document.getElementById("speakText").value;
+    const rate = parseInt(document.getElementById("voiceRate").value, 10) || 0;
+    const voice = document.getElementById("voiceSelect").value;
+    const r = await api("/api/fun/speak", { method: "POST", body: { text, rate, voice } });
+    toast(r.message, r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+function speakSystemStatus() {
+  const cpu = Math.round(window._liveCpu || 0);
+  const avail = (window._liveAvailRam || 0).toFixed(1);
+  const batt = window._liveBatt >= 0 ? `Battery is at ${window._liveBatt} percent.` : "";
+  const wt = window._liveWatts > 0 ? `Drawing ${window._liveWatts.toFixed(1)} watts.` : "";
+  const tp = window._liveTemp > 0 ? `Peak temperature is ${window._liveTemp.toFixed(0)} degrees Celsius.` : "";
+  const msg = `CPU load is ${cpu} percent. ${avail} gigabytes of memory are free. ${batt} ${wt} ${tp}`;
+  api("/api/fun/speak", { method: "POST", body: { text: msg, rate: 0, voice: document.getElementById("voiceSelect").value || "" } })
+    .then(() => toast("Speaking system status..."))
+    .catch(e => toast(e.message, "err"));
+}
+
+// Web Audio Retro Synth (100% offline!)
+let audioCtx = null;
+function playSynth(kind) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    if (kind === "laser") { o.type="sawtooth"; o.frequency.setValueAtTime(1200,now); o.frequency.exponentialRampToValueAtTime(120,now+0.22); g.gain.setValueAtTime(0.18,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.24); o.start(now); o.stop(now+0.25); }
+    else if (kind === "powerup") { o.type="square"; o.frequency.setValueAtTime(260,now); o.frequency.exponentialRampToValueAtTime(1040,now+0.32); g.gain.setValueAtTime(0.12,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.35); o.start(now); o.stop(now+0.36); }
+    else if (kind === "coin") { o.type="sine"; o.frequency.setValueAtTime(988,now); o.frequency.setValueAtTime(1319,now+0.07); g.gain.setValueAtTime(0.2,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.3); o.start(now); o.stop(now+0.32); }
+    else if (kind === "bass") { o.type="triangle"; o.frequency.setValueAtTime(110,now); o.frequency.exponentialRampToValueAtTime(42,now+0.4); g.gain.setValueAtTime(0.4,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.45); o.start(now); o.stop(now+0.46); }
+    else if (kind === "chime") { o.type="sine"; o.frequency.setValueAtTime(880,now); g.gain.setValueAtTime(0.18,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.55); o.start(now); o.stop(now+0.56); }
+    else if (kind === "glitch") { o.type="square"; o.frequency.setValueAtTime(180,now); o.frequency.setValueAtTime(740,now+0.04); o.frequency.setValueAtTime(95,now+0.09); g.gain.setValueAtTime(0.14,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.16); o.start(now); o.stop(now+0.17); }
+    else if (kind === "whoosh") { o.type="sawtooth"; o.frequency.setValueAtTime(80,now); o.frequency.exponentialRampToValueAtTime(620,now+0.18); o.frequency.exponentialRampToValueAtTime(90,now+0.36); g.gain.setValueAtTime(0.12,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.38); o.start(now); o.stop(now+0.4); }
+  } catch {}
+}
+
+// Reaction Time Mini-Game
+let reactState = "idle", reactTimer = null, reactStart = 0, reactBest = parseInt(localStorage.getItem("pulse_react_best")||"0",10);
+if (reactBest) document.getElementById("gameBestPill").textContent = `Best: ${reactBest} ms`;
+function handleReactClick() {
+  const box = document.getElementById("reactBox");
+  const main = document.getElementById("reactMain"), sub = document.getElementById("reactSub");
+  if (reactState === "idle" || reactState === "done") {
+    reactState = "wait"; box.className = "game-box wait"; main.textContent = "Wait..."; sub.textContent = "Click when GREEN";
+    reactTimer = setTimeout(() => { reactState = "go"; reactStart = performance.now(); box.className = "game-box go"; main.textContent = "CLICK!"; sub.textContent = "NOW!"; }, 1200 + Math.random()*2800);
+  } else if (reactState === "wait") {
+    clearTimeout(reactTimer); reactState = "done"; box.className = "game-box"; main.textContent = "Too soon!"; sub.textContent = "Click to retry"; playSynth("glitch");
+  } else if (reactState === "go") {
+    const ms = Math.round(performance.now() - reactStart);
+    reactState = "done"; box.className = "game-box"; main.textContent = ms + " ms"; sub.textContent = ms < 220 ? "Insane reflexes!" : "Click to retry";
+    playSynth("coin");
+    if (!reactBest || ms < reactBest) { reactBest = ms; localStorage.setItem("pulse_react_best", String(ms)); document.getElementById("gameBestPill").textContent = `Best: ${ms} ms`; }
+  }
+}
+
+// 10s CPS Clicker
+let cpsActive = false, cpsCount = 0, cpsTimer = null, cpsEnd = 0;
+function handleCpsClick() {
+  if (!cpsActive) {
+    cpsActive = true; cpsCount = 1; cpsEnd = performance.now() + 10000;
+    document.getElementById("cpsMain").textContent = "1";
+    document.getElementById("cpsSub").textContent = "10.0s left";
+    cpsTimer = setInterval(() => {
+      const rem = (cpsEnd - performance.now()) / 1000;
+      if (rem <= 0) {
+        clearInterval(cpsTimer); cpsActive = false;
+        const cps = (cpsCount / 10).toFixed(1);
+        document.getElementById("cpsMain").textContent = cps + " CPS";
+        document.getElementById("cpsSub").textContent = `${cpsCount} clicks · Click again`;
+        playSynth("powerup");
+      } else {
+        document.getElementById("cpsSub").textContent = `${rem.toFixed(1)}s left · ${cpsCount} clicks`;
+      }
+    }, 80);
+  } else {
+    cpsCount++;
+    document.getElementById("cpsMain").textContent = String(cpsCount);
+  }
+}
+
+// Pomodoro Focus Timer
+let pomoTimer = null, pomoSec = 25 * 60;
+function startPomo(mins) {
+  if (pomoTimer) clearInterval(pomoTimer);
+  pomoSec = mins * 60;
+  updatePomo();
+  pomoTimer = setInterval(() => {
+    pomoSec--;
+    updatePomo();
+    if (pomoSec <= 0) {
+      clearInterval(pomoTimer); pomoTimer = null;
+      playSynth("chime");
+      api("/api/fun/speak", { method: "POST", body: { text: "Focus timer complete. Take a break!", rate: 0, voice: "" } });
+      toast("Focus timer finished!");
+    }
+  }, 1000);
+  toast(`Focus timer set for ${mins} min`);
+}
+function stopPomo() { if (pomoTimer) clearInterval(pomoTimer); pomoTimer = null; pomoSec = 25*60; updatePomo(); }
+function updatePomo() { document.getElementById("pomoDisplay").textContent = `${String(Math.floor(pomoSec/60)).padStart(2,'0')}:${String(pomoSec%60).padStart(2,'0')}`; }
+
+// Quick Gadgets
+function rollDice() { const n = Math.floor(Math.random()*20)+1; playSynth("coin"); toast(`D20 Rolled: ${n}${n===20?' (CRIT!)':''}`); }
+function flipCoin() { const r = Math.random() < 0.5 ? "HEADS" : "TAILS"; playSynth("chime"); toast(`Coin Flip: ${r}`); }
+async function genPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_";
+  const arr = new Uint32Array(20);
+  crypto.getRandomValues(arr);
+  const pw = Array.from(arr, x => chars[x % chars.length]).join("");
+  await navigator.clipboard.writeText(pw);
+  playSynth("powerup");
+  toast("20-char strong password copied to clipboard!");
+}
+
+// ============ PULSE ULTRA CONTROLS ============
+let lastAlertAt = 0;
+function checkSmartAlerts(m) {
+  const now = Date.now();
+  if (now - lastAlertAt < 45000) return;
+  const alCpu = document.getElementById("alCpu");
+  const alRam = document.getElementById("alRam");
+  const alBatt = document.getElementById("alBatt");
+  if (alCpu && alCpu.checked && m.cpuPct >= 90) { lastAlertAt = now; toast(`High CPU Alert: ${m.cpuPct}%!`, "err"); }
+  else if (alRam && alRam.checked && m.memPct >= 85) { lastAlertAt = now; toast(`High RAM Alert: ${m.memPct}% used!`, "err"); }
+  else if (alBatt && alBatt.checked && m.hasBattery && !m.charging && m.batteryPct <= 20) { lastAlertAt = now; toast(`Low Battery Alert: ${m.batteryPct}%!`, "err"); }
+}
+
+// ProBalance
+let pbState = { enabled: false, thresholdPct: 25 };
+function renderProBalanceBadge(pb) {
+  pbState = pb;
+  const top = document.getElementById("pbTopBadge");
+  if (top) {
+    top.textContent = pb.enabled ? `ProBalance: ON (${pb.throttledCount})` : "ProBalance: OFF";
+    top.className = pb.enabled ? "btn btn-sm btn-active" : "btn btn-sm";
+  }
+  const sw = document.getElementById("pbSwitch");
+  if (sw) sw.classList.toggle("on", !!pb.enabled);
+  const pil = document.getElementById("pbThrottledPill");
+  if (pil) {
+    pil.textContent = `${pb.throttledCount} restrained`;
+    pil.className = pb.throttledCount > 0 ? "pill amber" : "pill muted";
+  }
+  const sl = document.getElementById("pbThrSlider");
+  const tv = document.getElementById("pbThrVal");
+  if (sl && document.activeElement !== sl) { sl.value = pb.thresholdPct; if (tv) tv.textContent = pb.thresholdPct + "%"; }
+  const log = document.getElementById("pbLog");
+  if (log && pb.events && pb.events.length) {
+    log.innerHTML = pb.events.map(ev => `<div class="pb-row"><span style="color:var(--text-muted);">${ev.time}</span><b style="color:var(--accent);">${esc(ev.process)}</b><span>${esc(ev.message)}</span></div>`).join("");
+  }
+}
+async function loadProBalance() {
+  try { renderProBalanceBadge(await api("/api/ultra/probalance")); } catch {}
+}
+async function toggleProBalance() {
+  const thr = parseFloat(document.getElementById("pbThrSlider") ? document.getElementById("pbThrSlider").value : pbState.thresholdPct) || 25;
+  try {
+    const r = await api("/api/ultra/probalance", { method: "POST", body: { enabled: !pbState.enabled, thresholdPct: thr } });
+    renderProBalanceBadge(r);
+    toast(r.enabled ? "ProBalance CPU Guardian ON!" : "ProBalance OFF & priorities restored.");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function updateProBalanceThreshold(val) {
+  if (!pbState.enabled) return;
+  const r = await api("/api/ultra/probalance", { method: "POST", body: { enabled: true, thresholdPct: parseFloat(val) } });
+  renderProBalanceBadge(r);
+  toast(`ProBalance threshold set to ${val}%`);
+}
+
+// Process Affinity & Security in Slide-Over Drawer
+let drAffPid = 0, drAffEnabled = [];
+async function loadDrawerAffinity(pid) {
+  drAffPid = pid;
+  document.getElementById("drAffinityGrid").innerHTML = `<span style="color:var(--text-muted);font-size:11px;">Loading...</span>`;
+  try {
+    const a = await api(`/api/process/affinity?pid=${pid}`);
+    if (!a.ok) { document.getElementById("drAffinityGrid").innerHTML = `<span style="color:var(--text-muted);font-size:11px;grid-column:1/-1;">${esc(a.message)}</span>`; return; }
+    drAffEnabled = a.enabled.slice();
+    renderAffGrid();
+  } catch {}
+}
+function renderAffGrid() {
+  document.getElementById("drAffinityGrid").innerHTML = drAffEnabled.map((on, i) =>
+    `<button class="aff-btn ${on ? 'on' : ''}" onclick="drAffEnabled[${i}]=!drAffEnabled[${i}];renderAffGrid()">C${i}</button>`
+  ).join("");
+}
+function setAffPreset(kind) {
+  drAffEnabled = drAffEnabled.map((_, i) => kind === 'all' ? true : kind === 'even' ? i % 2 === 0 : i % 2 === 1);
+  renderAffGrid();
+}
+async function applyAffinity() {
+  let mask = 0;
+  drAffEnabled.forEach((on, i) => { if (on) mask += Math.pow(2, i); });
+  if (mask === 0) { toast("Keep at least 1 core enabled!", "err"); return; }
+  const r = await api("/api/process/affinity", { method: "POST", body: { pid: drAffPid, mask } });
+  toast(r.message, r.ok ? "ok" : "err");
+}
+
+async function loadDrawerSecurity(pid) {
+  const pill = document.getElementById("drSigPill");
+  pill.textContent = "Hashing..."; pill.className = "pill muted";
+  document.getElementById("drSecurity").innerHTML = "";
+  document.getElementById("drModules").innerHTML = "";
+  try {
+    const s = await api(`/api/process/security?pid=${pid}`);
+    if (!s.ok) { pill.textContent = "Protected"; return; }
+    pill.textContent = s.signed ? "SIGNED" : "UNSIGNED";
+    pill.className = s.signed ? "pill green" : "pill amber";
+    const vtBtn = s.vtUrl ? `<a class="btn btn-sm" style="text-decoration:none;margin-top:4px;" href="${s.vtUrl}" target="_blank">VirusTotal</a>` : "";
+    const copyHash = s.sha256 ? `<button class="btn btn-sm" style="margin-top:4px;" onclick='navigator.clipboard.writeText(${JSON.stringify(s.sha256)});toast("SHA-256 copied!")'>Copy SHA-256</button>` : "";
+    document.getElementById("drSecurity").innerHTML = `
+      <div class="kv-k">Publisher</div><div class="kv-v">${esc(s.signer)}</div>
+      <div class="kv-k">SHA-256</div><div class="kv-v" style="font-size:10.5px;">${esc(s.sha256 || "Unavailable")}<div>${copyHash} ${vtBtn}</div></div>
+      <div class="kv-k">Loaded DLLs</div><div class="kv-v">${s.moduleCount} modules</div>
+    `;
+    document.getElementById("drModules").innerHTML = (s.modules || []).map(m =>
+      `<div class="mod-item"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(m.path)}">${esc(m.name)}</span><span style="color:var(--text-muted);">${m.sizeKb} KB</span></div>`
+    ).join("");
+  } catch {}
+}
+
+// File Locksmith
+async function checkFileLocks() {
+  const path = document.getElementById("lockPathInput").value.trim();
+  if (!path) { toast("Enter a file or folder path.", "err"); return; }
+  document.getElementById("lockResults").innerHTML = `<span style="color:var(--accent);">Scanning handles via Windows Restart Manager...</span>`;
+  try {
+    const r = await api("/api/ultra/filelocks", { method: "POST", body: { path } });
+    if (!r.ok) { document.getElementById("lockResults").innerHTML = `<span style="color:var(--rose);">${esc(r.message)}</span>`; return; }
+    if (!r.lockers || r.lockers.length === 0) {
+      document.getElementById("lockResults").innerHTML = `<span class="pill green">UNLOCKED</span> ${esc(r.message)}`;
+      return;
+    }
+    document.getElementById("lockResults").innerHTML = r.lockers.map(l =>
+      `<div class="pb-row" style="align-items:center;justify-content:space-between;"><span><b style="color:var(--amber);">${esc(l.name)}</b> (PID ${l.pid}) ${l.service ? '· svc:' + esc(l.service) : ''}</span><button class="btn btn-sm btn-danger" onclick='confirmKill(${l.pid},${JSON.stringify(l.name)})'>End Lock</button></div>`
+    ).join("");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+// Winget Updates
+let wgPoll = null;
+async function scanWinget() {
+  document.getElementById("btnWinget").disabled = true;
+  document.getElementById("wingetStatus").textContent = "Scanning via winget...";
+  try {
+    await api("/api/ultra/winget/scan", { method: "POST" });
+    if (wgPoll) clearInterval(wgPoll);
+    wgPoll = setInterval(async () => {
+      const s = await api("/api/ultra/winget/status");
+      document.getElementById("wingetStatus").textContent = s.status;
+      if (!s.running) {
+        clearInterval(wgPoll);
+        document.getElementById("btnWinget").disabled = false;
+        document.getElementById("wingetBody").innerHTML = (s.items || []).map(u => {
+          const cmd = `winget upgrade --id ${u.id}`;
+          return `<tr><td><div class="proc-name">${esc(u.name)}</div><div class="proc-sub" style="font-family:var(--mono);">${esc(u.id)}</div></td><td style="font-family:var(--mono);font-size:11.5px;">${esc(u.current)} → <span style="color:var(--emerald);">${esc(u.available)}</span></td><td style="text-align:right;"><button class="btn btn-sm" onclick='navigator.clipboard.writeText(${JSON.stringify(cmd)});toast("Upgrade command copied!")'>Copy</button></td></tr>`;
+        }).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--emerald);padding:18px;">Everything looks up to date!</td></tr>`;
+      }
+    }, 900);
+  } catch (e) { document.getElementById("btnWinget").disabled = false; toast(e.message, "err"); }
+}
+
+// Event Log Viewer
+document.querySelectorAll("#evtLogSeg button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("#evtLogSeg button").forEach(x => x.classList.toggle("active", x === b));
+  loadEvents(b.dataset.log);
+}));
+async function loadEvents(logName) {
+  try {
+    const r = await api(`/api/ultra/events?log=${encodeURIComponent(logName)}`);
+    document.getElementById("evtBody").innerHTML = (r.items || []).map(e =>
+      `<tr><td style="white-space:nowrap;font-family:var(--mono);font-size:11px;"><div>${esc(e.time)}</div><span class="pill ${e.level==='Error'?'rose':'amber'}" style="font-size:9.5px;">${esc(e.level)}</span></td><td><div style="font-weight:600;font-size:11.5px;">${esc(e.source)} <span style="color:var(--text-muted);">#${e.eventId}</span></div><div style="font-size:11px;color:var(--text-dim);">${esc(e.message)}</div></td></tr>`
+    ).join("") || `<tr><td colspan="2" style="text-align:center;color:var(--emerald);padding:20px;">No recent errors or warnings!</td></tr>`;
+  } catch {}
+}
+
+// Hosts File & Exports
+async function loadHosts() {
+  try {
+    const r = await api("/api/ultra/hosts");
+    if (!r.ok) { document.getElementById("hostsContent").textContent = r.message; return; }
+    document.getElementById("hostsRules").textContent = r.activeRules.length ? `${r.activeRules.length} active custom rule(s)` : "No custom host overrides (clean default).";
+    document.getElementById("hostsContent").textContent = r.content;
+  } catch {}
+}
+async function loadHistCount() {
+  try {
+    const r = await api("/api/ultra/history");
+    document.getElementById("histCountText").textContent = `Logged ${r.count} / ${r.max} live telemetry snapshots in memory.`;
+  } catch {}
+}
+async function exportCsv() {
+  try {
+    const resp = await fetch("/api/ultra/export/csv", { headers: { "X-Pulse-Token": TOKEN } });
+    if (!resp.ok) throw new Error("Export failed");
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "pulse-telemetry.csv"; a.click();
+    URL.revokeObjectURL(url);
+    toast("Exported pulse-telemetry.csv!");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function copyJsonSnapshot() {
+  try {
+    const snap = await api("/api/snapshot");
+    await navigator.clipboard.writeText(JSON.stringify(snap, null, 2));
+    toast("JSON hardware snapshot copied!");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+// ============ UNIVERSAL LAPTOP HEALTH, COMPARE & NET TOOLS ============
+let lastHealth = null;
+async function loadLaptopHealth() {
+  try {
+    const h = await api("/api/laptop/health");
+    lastHealth = h;
+    setRing("healthRing", h.score, h.score >= 80 ? "--emerald" : h.score >= 60 ? "--amber" : "--rose");
+    document.getElementById("healthScoreNum").textContent = h.score;
+    document.getElementById("healthGradeTitle").textContent = `Laptop Health: ${h.grade} (${h.score}/100)`;
+
+    const pInfo = await api("/api/portable/info");
+    document.getElementById("portableReadyPill").textContent = pInfo.singleFileReady ? `PORTABLE · ${pInfo.arch}` : pInfo.arch;
+
+    document.getElementById("healthChecksGrid").innerHTML = (h.checks || []).map(c => {
+      const cls = c.status === "ok" ? "green" : c.status === "warn" ? "rose" : "amber";
+      return `<div class="card" style="padding:13px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <b style="font-size:13px;">${esc(c.title)}</b>
+          <span class="pill ${cls}">${esc(c.status.toUpperCase())}</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-dim);">${esc(c.detail)}</div>
+      </div>`;
+    }).join("");
+
+    const b = h.battery || {};
+    if (b.hasBattery) {
+      document.getElementById("batDetailsGrid").innerHTML = `
+        <div class="kv-k">Charge</div><div class="kv-v">${b.levelPct}% ${b.charging ? "(Charging / AC)" : (b.estMinutesRemaining > 0 ? "(~" + b.estMinutesRemaining + " min left)" : "(On Battery)")}</div>
+        <div class="kv-k">Health / Wear</div><div class="kv-v">${b.healthPct >= 0 ? b.healthPct + "% healthy (" + b.wearPct + "% wear)" : "Unavailable"}</div>
+        <div class="kv-k">Capacity</div><div class="kv-v">${b.fullMwh > 0 ? b.fullMwh.toLocaleString() + " / " + b.designMwh.toLocaleString() + " mWh" : "—"}</div>
+        <div class="kv-k">Cycle Count</div><div class="kv-v">${b.cycles >= 0 ? b.cycles : "Not reported"}</div>
+        <div class="kv-k">Hardware</div><div class="kv-v">${esc((b.manufacturer || "") + " " + (b.chemistry || ""))}</div>
+      `;
+    } else {
+      document.getElementById("batDetailsGrid").innerHTML = `<div class="kv-k">Status</div><div class="kv-v">${esc(b.status || "Desktop / AC Only")}</div>`;
+    }
+
+    const w = h.wifi || {};
+    const disps = (h.displays || []).map(d => `${d.name}: ${d.resolution} (${d.bpp})`).join(" · ");
+    document.getElementById("wifiDispGrid").innerHTML = `
+      <div class="kv-k">Wi-Fi SSID</div><div class="kv-v">${esc(w.ssid)}</div>
+      <div class="kv-k">Signal</div><div class="kv-v">${w.signalPct >= 0 ? w.signalPct + "%" : "—"} ${esc(w.band || "")} ${esc(w.radio || "")}</div>
+      <div class="kv-k">Link Rate</div><div class="kv-v">${esc((w.rxMbps || "—") + " ↓ / " + (w.txMbps || "—") + " ↑")}</div>
+      <div class="kv-k">Displays</div><div class="kv-v">${esc(disps || "—")}</div>
+      <div class="kv-k">Security</div><div class="kv-v">${esc((h.security && h.security.antivirus) || "Defender")} · FW ${h.security && h.security.firewallOn ? "ON" : "Check"}</div>
+    `;
+
+    const g = h.gpu || {};
+    let gHtml = (g.gpus || []).map(x => `<div class="drive-item"><div class="drive-top"><span class="drive-name">${esc(x.name)}</span><span class="pill muted">${esc(x.resolution || x.driver)}</span></div><div class="drive-free">Driver: ${esc(x.driver)} ${x.vramMb > 0 ? "· VRAM: " + x.vramMb + " MB" : ""}</div></div>`).join("");
+    if (g.nvidiaLive) {
+      const nv = g.nvidiaLive;
+      gHtml += `<div class="drive-item" style="border-color:rgba(52,211,153,0.4);"><div class="drive-top"><span class="drive-name">NVIDIA Live: ${esc(nv.name)}</span><span class="pill green">${nv.tempC}°C · ${nv.utilPct}%</span></div><div class="drive-free">VRAM ${nv.memUsedMb}/${nv.memTotalMb} MB · ${nv.powerW} W · ${nv.clockMhz} MHz</div></div>`;
+    }
+    if (g.thermalZonesC && g.thermalZonesC.length) {
+      gHtml += `<div class="drive-item"><div class="drive-top"><span class="drive-name">ACPI Thermal Zones</span><span class="pill amber">${g.thermalZonesC.map(t=>t+"°C").join(" · ")}</span></div></div>`;
+    }
+    if (h.sensors && h.sensors.hasTemps) {
+      gHtml += `<div class="drive-item"><div class="drive-top"><span class="drive-name">System Thermal Zones (${h.sensors.zoneCount})</span><span class="pill green">Peak ${h.sensors.maxTempC}°C · Avg ${h.sensors.avgTempC}°C</span></div><div class="drive-free">Min ${h.sensors.minTempC}°C · Power: ${h.sensors.hasPower ? h.sensors.watts.toFixed(1) + ' W (' + h.sensors.volts.toFixed(2) + ' V)' : 'AC'}</div></div>`;
+    }
+    document.getElementById("gpuThermalsBox").innerHTML = gHtml || `<div style="color:var(--text-muted);">No GPU data exposed.</div>`;
+
+    document.getElementById("physDisksBox").innerHTML = (h.disks || []).map(d => {
+      const ok = d.health === "Healthy" || d.health === "OK";
+      return `<div class="drive-item"><div class="drive-top"><span class="drive-name">${esc(d.name)}</span><span class="pill ${ok?'green':'rose'}">${esc(d.health)}</span></div><div class="drive-free">${d.sizeGb} GB · ${esc(d.type)}</div></div>`;
+    }).join("") || `<div style="color:var(--text-muted);">No physical disk info available.</div>`;
+  } catch (e) { toast(e.message, "err"); }
+}
+
+async function exportHtmlReport() {
+  const r = await api("/api/laptop/report/open", { method: "POST" });
+  toast(r.message, r.ok ? "ok" : "err");
+}
+async function downloadHtmlReport() {
+  const resp = await fetch("/api/laptop/report", { headers: { "X-Pulse-Token": TOKEN } });
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "pulse-laptop-report.html"; a.click();
+  URL.revokeObjectURL(url);
+  toast("Saved standalone HTML report!");
+}
+
+// Multi-Laptop Comparison
+function getSavedProfiles() { return JSON.parse(localStorage.getItem("pulse_profiles") || "[]"); }
+function renderCompareTable() {
+  const list = getSavedProfiles();
+  document.getElementById("compareBody").innerHTML = list.map(p =>
+    `<tr><td class="proc-name">${esc(p.name)}<div class="proc-sub">${esc(p.date)}</div></td><td><span class="pill green">${p.healthScore}/100</span></td><td>${p.batteryHealth >= 0 ? p.batteryHealth + "%" : "AC"}</td><td style="font-family:var(--mono);">${p.cpuSingle || "—"} / ${p.cpuMulti || "—"}</td><td style="font-family:var(--mono);">${p.ramGbps || "—"}</td><td style="font-family:var(--mono);">${p.diskW || "—"} / ${p.diskR || "—"}</td></tr>`
+  ).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">Click "Export This Laptop (.json)" or import another laptop's JSON to compare side-by-side.</td></tr>`;
+}
+async function saveLaptopProfile() {
+  const specs = await api("/api/perf/specs");
+  const health = lastHealth || await api("/api/laptop/health");
+  const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
+  const bs = (await api("/api/perf/bench/status")).result || {};
+  const prof = {
+    name: `${specs.model || document.getElementById("hostName").textContent} (${document.getElementById("hostName").textContent})`,
+    date: new Date().toISOString().slice(0, 10),
+    healthScore: health.score,
+    batteryHealth: health.battery ? health.battery.healthPct : -1,
+    cpuSingle: bs.cpuSingleScore || pb.single || "—",
+    cpuMulti: bs.cpuMultiScore || "—",
+    ramGbps: bs.ramGbps || pb.ram || "—",
+    diskW: bs.diskWriteMbps || "—",
+    diskR: bs.diskReadMbps || "—"
+  };
+  const list = getSavedProfiles().filter(x => x.name !== prof.name);
+  list.unshift(prof);
+  localStorage.setItem("pulse_profiles", JSON.stringify(list.slice(0, 10)));
+  renderCompareTable();
+
+  const blob = new Blob([JSON.stringify(prof, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = `pulse-profile-${document.getElementById("hostName").textContent}.json`; a.click();
+  URL.revokeObjectURL(url);
+  toast("Saved laptop profile to Compare table & downloaded JSON!");
+}
+function importLaptopProfile(inp) {
+  const file = inp.files && inp.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const p = JSON.parse(reader.result);
+      if (!p.name) throw new Error("Invalid profile JSON");
+      const list = getSavedProfiles().filter(x => x.name !== p.name);
+      list.push(p);
+      localStorage.setItem("pulse_profiles", JSON.stringify(list));
+      renderCompareTable();
+      toast("Imported " + p.name + "!");
+    } catch (e) { toast(e.message, "err"); }
+  };
+  reader.readAsText(file);
+  inp.value = "";
+}
+function clearCompareProfiles() { localStorage.removeItem("pulse_profiles"); renderCompareTable(); toast("Cleared comparison table."); }
+
+// Network Tools
+async function runTraceroute() {
+  const host = document.getElementById("traceHost").value.trim() || "1.1.1.1";
+  document.getElementById("traceOut").textContent = `Tracing route to ${host}...`;
+  try {
+    const r = await api("/api/net/traceroute", { method: "POST", body: { host } });
+    document.getElementById("traceOut").textContent = r.ok ? r.output : r.message;
+  } catch (e) { document.getElementById("traceOut").textContent = e.message; }
+}
+async function runHttpCheck() {
+  const url = document.getElementById("httpCheckUrl").value.trim();
+  document.getElementById("httpCheckOut").textContent = "Testing...";
+  try {
+    const r = await api("/api/net/httpcheck", { method: "POST", body: { url } });
+    document.getElementById("httpCheckOut").innerHTML = r.ok
+      ? `<span class="pill ${r.status < 400 ? 'green' : 'amber'}">${r.status} ${esc(r.statusText)}</span> <b>${r.ms >= 0 ? r.ms + ' ms' : ''}</b> ${r.server ? '· Server: ' + esc(r.server) : ''}`
+      : `<span class="pill rose">ERR</span> ${esc(r.message)}`;
+  } catch (e) { document.getElementById("httpCheckOut").textContent = e.message; }
+}
+async function loadWifiProfiles() {
+  try {
+    const r = await api("/api/net/wifiprofiles");
+    document.getElementById("wifiProfilesBox").innerHTML = (r.profiles || []).map(p => `<span class="pill indigo">${esc(p)}</span>`).join("") || "No saved Wi-Fi profiles found.";
+  } catch {}
+}
+
+// Boot
+const savedTheme = localStorage.getItem("pulse_theme") || "cyan";
+setTheme(savedTheme);
+pollMetrics();
+loadCleanupInfo();
+loadControlsState();
+pollTimer = setInterval(pollMetrics, refreshMs);
+setInterval(() => {
+  if (document.hidden) return;
+  if (activeTab === "processes") loadProcesses();
+  if (activeTab === "network") loadPings();
+  if (activeTab === "clipboard") loadClips();
+}, 3200);
+</script>
+</body>
+</html>
