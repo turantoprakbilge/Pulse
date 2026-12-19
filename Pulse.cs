@@ -1286,8 +1286,104 @@ namespace PulseApp
                 SendJson(res, 200, Sensors.GetSrumTopApps());
                 return;
             }
+            if (path == "/api/power/lab" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, PowerLab.GetLabSnapshot());
+                return;
+            }
+            if (path == "/api/power/trip/reset" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, PowerLab.ResetTrip());
+                return;
+            }
+            if (path == "/api/power/config" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, PowerLab.UpdateConfig(body));
+                return;
+            }
+            if (path == "/api/power/throttle" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, PowerLab.ThrottleProcess(GetInt(body, "pid", -1)));
+                return;
+            }
+            if (path == "/api/power/clear-alerts" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, PowerLab.ClearAlerts());
+                return;
+            }
+            if (path == "/api/power/open-display" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, PowerLab.OpenDisplaySettings());
+                return;
+            }
+            if (path == "/api/net/speedtest/start" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, SpeedTest.Start());
+                return;
+            }
+            if (path == "/api/net/speedtest/cancel" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, SpeedTest.Cancel());
+                return;
+            }
+            if (path == "/api/net/speedtest/status" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, SpeedTest.GetStatus());
+                return;
+            }
+            if (path == "/api/drivers/scan" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, DriverHub.StartScan());
+                return;
+            }
+            if (path == "/api/drivers/status" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, DriverHub.GetStatus());
+                return;
+            }
+            if (path == "/api/drivers/catalog-link" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, DriverHub.ResolveCatalogDownload(GetStr(body, "updateId", "")));
+                return;
+            }
+            if (path == "/api/drivers/open-url" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, DriverHub.OpenSafeUrl(GetStr(body, "url", "")));
+                return;
+            }
+            if (path == "/api/drivers/open-oem" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, DriverHub.OpenOemApp());
+                return;
+            }
+            if (path == "/api/drivers/wu-install" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, DriverHub.InstallWuUpdate(GetStr(body, "updateId", "")));
+                return;
+            }
 
             SendJson(res, 404, new Dictionary<string, object> { { "error", "Unknown API route" } });
+        }
+
+        public static bool IsProtectedProcess(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return true;
+            return _protectedProcs.Contains(name);
+        }
+
+        public static void NotifyTray(string title, string text, ToolTipIcon icon)
+        {
+            try
+            {
+                if (_trayIcon != null && _trayIcon.Visible)
+                    _trayIcon.ShowBalloonTip(3500, title, text, icon);
+            }
+            catch { }
         }
 
         private static void SetClipboardTextSta(string text)
@@ -1438,6 +1534,7 @@ namespace PulseApp
 
             var kernel = Ultra.GetKernelPerf();
             var sensors = Sensors.GetLiveSensors(cpu, net[0] + net[1]);
+            PowerLab.UpdateTick(sensors, batteryPct);
             Ultra.RecordSample(cpu, memPct, memUsedGb, net[0], net[1], procCount, batteryPct);
 
             return new Dictionary<string, object>

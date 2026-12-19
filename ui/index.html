@@ -438,7 +438,143 @@
   .zone-val { font-size: 13px; font-weight: 700; }
   .pre-box { background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; color: var(--text-dim); }
   @media (max-width: 1120px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid-3 { grid-template-columns: 1fr; } .synth-grid { grid-template-columns: repeat(2, 1fr); } .kernel-strip { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } th, td { padding: 8px 9px; font-size: 11.5px; } }
-  @media (max-width: 840px) { .app { grid-template-columns: 66px 1fr; } .brand-text, .nav-label, .nav-key, .nav-badge, .nav-group-label, .host-pill, .cmd-trigger span, .theme-row { display: none; } }
+  @media (max-width: 840px) { .app { grid-template-columns: 66px 1fr; } .brand-text, .nav-label, .nav-key, .nav-badge, .nav-group-label, .host-pill, .cmd-trigger span, .theme-row, .nav-search-wrap { display: none; } }
+
+  /* Sidebar search & compact collapse toggle */
+  .nav-search-wrap { margin-bottom: 10px; }
+  .nav-search {
+    width: 100%; padding: 6.5px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: rgba(255,255,255,0.03);
+    color: var(--text); font-family: inherit; font-size: 12px; outline: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .nav-search:focus { border-color: var(--accent); background: rgba(255,255,255,0.06); }
+  .nav-btn.nav-hidden { display: none; }
+  body.nav-compact .app { grid-template-columns: 68px 1fr; }
+  body.nav-compact .brand-text,
+  body.nav-compact .nav-label,
+  body.nav-compact .nav-key,
+  body.nav-compact .nav-badge,
+  body.nav-compact .nav-group-label,
+  body.nav-compact .host-pill,
+  body.nav-compact .cmd-trigger span,
+  body.nav-compact .theme-row,
+  body.nav-compact .nav-search-wrap,
+  body.nav-compact #btnElevate { display: none; }
+  body.nav-compact .nav-btn { justify-content: center; padding: 10px; }
+
+  /* Live Privacy Pill */
+  @keyframes privPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,146,60,0.55); } 50% { box-shadow: 0 0 0 7px rgba(251,146,60,0); } }
+  .privacy-pill {
+    display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(251,146,60,0.16); border: 1px solid rgba(251,146,60,0.55);
+    color: #fdba74; font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+    animation: privPulse 1.8s infinite; cursor: pointer;
+  }
+  .privacy-pill.active { display: inline-flex; }
+  .privacy-dot { width: 7px; height: 7px; border-radius: 50%; background: #fb923c; }
+
+  /* Creative Interactive UI Mode */
+  @keyframes pulseAuroraShift {
+    0% { background-position: 0% 20%, 100% 0%, 50% 100%; }
+    50% { background-position: 20% 40%, 80% 20%, 40% 80%; }
+    100% { background-position: 0% 20%, 100% 0%, 50% 100%; }
+  }
+  body.creative-ui::before {
+    background-image:
+      radial-gradient(1000px 600px at 10% -5%, var(--accent-glow), transparent 62%),
+      radial-gradient(850px 540px at 95% 5%, rgba(129, 140, 248, 0.16), transparent 62%),
+      radial-gradient(900px 500px at 50% 105%, rgba(244, 114, 182, 0.09), transparent 60%);
+    background-size: 140% 140%, 140% 140%, 140% 140%;
+    animation: pulseAuroraShift 16s ease-in-out infinite;
+  }
+  body.creative-ui .card {
+    background: linear-gradient(155deg, rgba(22, 29, 44, 0.78), rgba(14, 19, 30, 0.72));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-color: rgba(255, 255, 255, 0.10);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+  body.creative-ui .card:hover {
+    border-color: rgba(34, 211, 238, 0.28);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(34, 211, 238, 0.08);
+  }
+  body.creative-ui .sidebar {
+    background: rgba(10, 14, 22, 0.76);
+    backdrop-filter: blur(18px);
+  }
+  body.creative-ui .topbar {
+    background: rgba(10, 14, 22, 0.62);
+    backdrop-filter: blur(14px);
+  }
+  body.creative-ui .content { padding-bottom: 92px; }
+  body.creative-ui .tilt-card { transform-style: preserve-3d; will-change: transform; }
+  .creative-toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--border-strong); background: rgba(255,255,255,0.04);
+    color: var(--text-dim); cursor: pointer; transition: all 0.18s ease;
+  }
+  .creative-toggle:hover { color: var(--text); border-color: var(--accent); }
+  .creative-toggle.on {
+    background: linear-gradient(120deg, var(--accent-glow), rgba(129, 140, 248, 0.22));
+    border-color: var(--accent); color: var(--text);
+    box-shadow: 0 0 18px var(--accent-glow);
+  }
+
+  /* Floating Interactive Quick-Nav Dock */
+  .floating-dock {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%) translateY(110px);
+    display: flex; align-items: center; gap: 5px; padding: 7px 10px;
+    border-radius: 999px; z-index: 60;
+    background: rgba(13, 18, 28, 0.84);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 14px 40px rgba(0,0,0,0.6), 0 0 28px var(--accent-glow);
+    opacity: 0; pointer-events: none;
+    transition: transform 0.28s cubic-bezier(.22,1,.36,1), opacity 0.22s ease;
+  }
+  body.show-dock .floating-dock { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+  .dock-btn {
+    display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+    border: 1px solid transparent; background: transparent; color: var(--text-dim);
+    font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .dock-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .dock-btn:hover { transform: translateY(-4px) scale(1.06); color: var(--text); background: rgba(255,255,255,0.08); }
+  .dock-btn.active {
+    background: linear-gradient(135deg, var(--accent-glow), rgba(129,140,248,0.22));
+    border-color: rgba(255,255,255,0.18); color: var(--text);
+    box-shadow: 0 0 16px var(--accent-glow);
+  }
+  .dock-sep { width: 1px; height: 22px; background: rgba(255,255,255,0.12); margin: 0 2px; }
+
+  /* Energy Flow SVG Animations */
+  @keyframes flowDash { to { stroke-dashoffset: -36; } }
+  .energy-flow-line {
+    fill: none; stroke-linecap: round; stroke-dasharray: 8 10;
+    animation: flowDash linear infinite;
+    transition: stroke-width 0.35s ease, opacity 0.3s ease;
+  }
+  .flow-node { cursor: pointer; transition: transform 0.18s ease, filter 0.18s ease; }
+  .flow-node:hover { filter: brightness(1.18); }
+  .flow-node.selected rect { stroke-width: 2.2 !important; filter: drop-shadow(0 0 8px currentColor); }
+  .sim-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .vamp-banner {
+    display: none; padding: 11px 14px; border-radius: 12px;
+    background: rgba(251, 113, 133, 0.12); border: 1px solid rgba(251, 113, 133, 0.45);
+    align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .vamp-banner.show { display: flex; }
+  .energy-kpi {
+    padding: 11px 13px; border-radius: 11px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+  }
+  .energy-kpi-k { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .energy-kpi-v { font-size: 20px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+  .energy-kpi-s { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
 </style>
 </head>
 <body>
@@ -459,12 +595,19 @@
       <span>Commands...</span>
       <span class="cmd-kbd">Ctrl K</span>
     </button>
+    <div class="nav-search-wrap">
+      <input class="nav-search" id="navSearch" type="text" placeholder="Filter tabs..." oninput="filterNavItems(this.value)" />
+    </div>
 
     <nav class="nav">
       <div class="nav-group-label">Monitor & Control</div>
       <button class="nav-btn active" data-tab="overview">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
         <span class="nav-label">Command Deck</span><span class="nav-key">1</span>
+      </button>
+      <button class="nav-btn" data-tab="energy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 10-12h-7l1-8z"/></svg>
+        <span class="nav-label">Energy Lab</span><span class="nav-key">E</span>
       </button>
       <button class="nav-btn" data-tab="perf">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="2"/></svg>
@@ -542,11 +685,17 @@
   <div class="main">
     <div class="conn-banner" id="connBanner">Reconnecting to Pulse backend... (If you updated Pulse, relaunch from your Desktop shortcut.)</div>
     <header class="topbar">
-      <div class="topbar-left">
-        <h1 class="page-title" id="pageTitle">Command Deck</h1>
-        <span class="page-sub" id="pageSub">Live telemetry & hardware control</span>
+      <div class="topbar-left" style="display:flex;align-items:center;gap:10px;">
+        <button class="btn btn-sm" id="btnCompactNav" onclick="toggleSidebarCompact()" title="Collapse / expand sidebar">☰</button>
+        <div>
+          <h1 class="page-title" id="pageTitle">Command Deck</h1>
+          <span class="page-sub" id="pageSub">Live telemetry & hardware control</span>
+        </div>
       </div>
       <div class="topbar-actions">
+        <span class="privacy-pill" id="privacyTopPill" onclick="switchTab('energy')" title="Active camera or microphone"><i class="privacy-dot"></i><span id="privacyTopText">CAM</span></span>
+        <button class="creative-toggle" id="btnCreativeUi" onclick="toggleCreativeUi()" title="Toggle Creative Interactive UI (Ctrl+Shift+U)">✦ Creative UI</button>
+        <button class="btn btn-sm" id="btnDockToggle" onclick="toggleDock()" title="Toggle floating navigation dock">Dock</button>
         <span class="pill muted" id="perfModeBadge">NORMAL</span>
         <button class="btn btn-sm" id="pbTopBadge" onclick="switchTab('perf')" title="ProBalance CPU Guardian">ProBalance: OFF</button>
         <button class="btn btn-sm" id="cafTopBtn" onclick="toggleCaffeineQuick()">Keep Awake: Off</button>
@@ -696,6 +845,7 @@
                 <span style="font-size:12px;color:var(--text-dim);font-family:var(--mono);margin-right:4px;" id="pwrBdTotal">— W total</span>
                 <button class="btn btn-sm" id="btnEnableEmi" style="display:none;" onclick="relaunchAdminForEmi()">Enable EMI (Admin)</button>
                 <button class="btn btn-sm" id="btnSrumApps" onclick="toggleSrumPanel()">Top Apps (SRUM)</button>
+                <button class="btn btn-sm btn-primary" onclick="switchTab('energy')">Open Energy Lab →</button>
               </div>
             </div>
             <div id="pwrStackedBar" style="display:flex;height:10px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,0.06);gap:2px;"></div>
@@ -790,6 +940,167 @@
       </section>
 
       <!-- PERFORMANCE LAB TAB -->
+      <!-- ENERGY LAB (All 8 Creative Power Features) -->
+      <section class="tab" id="tab-energy">
+        <div class="stack">
+          <div class="vamp-banner" id="vampAlertBanner">
+            <div>
+              <div style="font-weight:700;color:var(--rose);font-size:13px;" id="vampBannerTitle">Energy Spike Detected</div>
+              <div style="font-size:11.5px;color:var(--text-dim);" id="vampBannerSub">—</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-danger" id="btnThrottleCulprit" onclick="throttleLatestCulprit()">Throttle Culprit</button>
+              <button class="btn btn-sm" onclick="setPerfMode('quiet')">Eco Mode</button>
+              <button class="btn btn-sm btn-ghost" onclick="clearVampAlerts()">Dismiss</button>
+            </div>
+          </div>
+
+          <div class="card tilt-card stack" style="gap:10px;">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="card-title">Interactive Live Power Flow</span>
+                <span class="pill muted" id="elModePill">WAITING</span>
+                <span class="pill muted" id="elTotalPill">— W</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="elBtnEnableEmi" style="display:none;" onclick="relaunchAdminForEmi()">Enable EMI (Admin)</button>
+                <button class="btn btn-sm" onclick="loadEnergyLab()">Refresh</button>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 270px;gap:14px;align-items:center;" id="powerFlowWrap">
+              <svg id="powerFlowSvg" viewBox="0 0 760 285" style="width:100%;height:auto;max-height:290px;display:block;"></svg>
+              <div id="flowDetailBox" style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:12px;padding:13px;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:6px;">
+                <div style="font-size:11px;text-transform:uppercase;color:var(--text-muted);letter-spacing:0.06em;">Selected Component</div>
+                <div style="font-size:16px;font-weight:700;color:var(--text);" id="fdName">Click any node</div>
+                <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:var(--accent);" id="fdWatts">— W</div>
+                <div style="font-size:12px;color:var(--text-dim);" id="fdDetail">Tap a component in the live flow diagram to inspect share, activity, and power tips.</div>
+                <div style="font-size:11px;color:var(--emerald);margin-top:4px;" id="fdTip"></div>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);" id="elFlowNote">Sampling live energy flow...</div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card tilt-card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <div>
+                  <span class="card-title">Battery Trip Computer</span>
+                  <div style="font-size:11px;color:var(--text-muted);" id="tripModeSub">Waiting for telemetry...</div>
+                </div>
+                <button class="btn btn-sm" onclick="resetTrip()">Reset Trip</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+                <div class="energy-kpi"><div class="energy-kpi-k">Elapsed</div><div class="energy-kpi-v" id="tripElapsed" style="font-size:17px;">0:00</div><div class="energy-kpi-s" id="tripPctRange">—% → —%</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Avg Power</div><div class="energy-kpi-v" id="tripAvgW" style="color:var(--accent);font-size:17px;">— W</div><div class="energy-kpi-s" id="tripPeakW">Peak — W</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Energy Used</div><div class="energy-kpi-v" id="tripWh" style="color:var(--amber);font-size:17px;">0.00 Wh</div><div class="energy-kpi-s" id="tripProjLeft">Proj: —</div></div>
+              </div>
+            </div>
+
+            <div class="card tilt-card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;">
+                <div>
+                  <span class="card-title">OLED &amp; Refresh-Rate Advisor</span>
+                  <div style="font-size:11px;color:var(--text-muted);">Live panel telemetry &amp; dark-theme tip</div>
+                </div>
+                <button class="btn btn-sm" onclick="openDisplaySettings()">Display Settings</button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div class="energy-kpi"><div class="energy-kpi-k">Current Mode</div><div class="energy-kpi-v" id="dispResHz" style="font-size:17px;color:var(--emerald);">—</div><div class="energy-kpi-s" id="dispHzTip">Checking panel refresh rate...</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Est. Savings</div><div class="energy-kpi-v" id="dispSaveW" style="font-size:17px;color:var(--amber);">— W</div><div class="energy-kpi-s">60 Hz + OLED dark scene</div></div>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-dim);">Tip: Dark/black Lively Wallpaper OLED scenes cut emissive pixel power significantly compared to bright white desktops, especially at 60%+ brightness.</div>
+            </div>
+          </div>
+
+          <div class="card stack" style="gap:10px;">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+              <div>
+                <span class="card-title">Per-App Live Wattage Leaderboard</span>
+                <div style="font-size:11px;color:var(--text-muted);">Estimated from CPU % delta + per-PID GPU engine % + active Camera/Mic</div>
+              </div>
+              <span class="pill indigo" id="topAppsCount">0 apps</span>
+            </div>
+            <div id="topAppsTable" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+
+          <div class="card tilt-card stack" style="gap:12px;">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+              <div>
+                <span class="card-title">"What-If" Battery Simulator</span>
+                <div style="font-size:11px;color:var(--text-muted);">Drag sliders to preview live wattage savings &amp; extra battery runtime</div>
+              </div>
+              <button class="btn btn-sm" onclick="syncWhatIfToLive()">Match Current PC</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:center;" id="simGridWrap">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;"><span>Display Brightness</span><b id="simBriVal">40%</b></div><input class="sim-slider" id="simBri" type="range" min="5" max="100" value="40" oninput="updateWhatIfSim()" /></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;"><span>Speaker Volume</span><b id="simVolVal">50%</b></div><input class="sim-slider" id="simVol" type="range" min="0" max="100" value="50" oninput="updateWhatIfSim()" /></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11.5px;"><span>CPU Load Target</span><b id="simCpuVal">20%</b></div><input class="sim-slider" id="simCpu" type="range" min="5" max="100" value="20" oninput="updateWhatIfSim()" /></div>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="sim60Hz" onchange="updateWhatIfSim()" /> Switch to 60 Hz</label>
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="simOledDark" checked onchange="updateWhatIfSim()" /> OLED Dark Theme / Wallpaper</label>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div class="energy-kpi"><div class="energy-kpi-k">Simulated Draw</div><div class="energy-kpi-v" id="simOutW" style="color:var(--accent);">— W</div><div class="energy-kpi-s" id="simDeltaW">vs live — W</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Runtime Delta</div><div class="energy-kpi-v" id="simGainMin" style="color:var(--emerald);">—</div><div class="energy-kpi-s" id="simProjRuntime">Proj: —</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:6px;">
+                <div>
+                  <span class="card-title">Smart Unplug Auto-Profiles (Battery Guard)</span>
+                  <div style="font-size:11px;color:var(--text-muted);">Auto-saves battery &amp; restores on charger</div>
+                </div>
+                <span class="pill muted" id="guardStatusPill">Disarmed</span>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;"><input type="checkbox" id="cfgGuardEnabled" /> Enable Battery Guard auto-profile</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div><div style="display:flex;justify-content:space-between;font-size:11px;"><span>Trigger at Battery ≤</span><b id="cfgGuardThrVal">25%</b></div><input class="sim-slider" id="cfgGuardThr" type="range" min="10" max="60" value="25" oninput="document.getElementById('cfgGuardThrVal').textContent=this.value+'%'" /></div>
+                <div><div style="display:flex;justify-content:space-between;font-size:11px;"><span>Target Brightness</span><b id="cfgGuardBriVal">35%</b></div><input class="sim-slider" id="cfgGuardBri" type="range" min="10" max="80" value="35" oninput="document.getElementById('cfgGuardBriVal').textContent=this.value+'%'" /></div>
+              </div>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="cfgGuardEco" checked /> Switch to Efficiency Power Mode</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="cfgVampAlerts" checked /> Energy Vampire tray alerts</label>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:11px;color:var(--text-muted);">Spike alert threshold:</span>
+                <input type="number" id="cfgVampThr" min="6" max="100" step="1" value="16" style="width:68px;padding:4px 7px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:var(--text);font-family:var(--mono);font-size:12px;" />
+                <span style="font-size:11px;color:var(--text-muted);">W</span>
+                <button class="btn btn-sm btn-primary" style="margin-left:auto;" onclick="savePowerConfig()">Save Settings</button>
+              </div>
+              <div id="vampHistoryList" style="font-size:11px;color:var(--text-dim);"></div>
+            </div>
+
+            <div class="card stack" style="gap:10px;">
+              <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:6px;">
+                <div>
+                  <span class="card-title">Daily Wattage History &amp; Energy Cost</span>
+                  <div style="font-size:11px;color:var(--text-muted);">Stored locally (30-day rolling log)</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <select id="cfgCurrency" style="padding:3px 5px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.05);color:var(--text);font-size:11px;">
+                    <option value="€">€</option><option value="$">$</option><option value="£">£</option><option value="₺">₺</option>
+                  </select>
+                  <input type="number" id="cfgRateKwh" min="0" max="5" step="0.01" value="0.30" style="width:62px;padding:3px 6px;border-radius:6px;border:1px solid var(--border);background:rgba(255,255,255,0.04);color:var(--text);font-family:var(--mono);font-size:11px;" />
+                  <span style="font-size:10.5px;color:var(--text-muted);">/kWh</span>
+                  <button class="btn btn-sm" onclick="savePowerConfig()">Apply</button>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+                <div class="energy-kpi"><div class="energy-kpi-k">Today</div><div class="energy-kpi-v" id="costTodayWh" style="font-size:16px;color:var(--accent);">0 Wh</div><div class="energy-kpi-s" id="costTodayVal">€0.000</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">30-Day Est.</div><div class="energy-kpi-v" id="costMonthVal" style="font-size:16px;color:var(--emerald);">€0.00</div><div class="energy-kpi-s">at current daily avg</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Yearly Est.</div><div class="energy-kpi-v" id="costYearVal" style="font-size:16px;color:var(--amber);">€0.00</div><div class="energy-kpi-s">projected</div></div>
+              </div>
+              <div class="chart-box" style="height:125px;"><canvas id="dailyWhChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="tab" id="tab-perf">
         <div class="stack">
           <div class="grid-3">
@@ -1126,6 +1437,44 @@
 
       <!-- NETWORK & PORTS TAB -->
       <section class="tab" id="tab-network">
+        <!-- Built-in Reliable Internet Speed Test -->
+        <div class="card tilt-card stack" style="gap:12px;margin-bottom:14px;">
+          <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="card-title">Internet Speed Test</span>
+              <span class="pill muted" id="stStatePill">READY</span>
+              <span class="pill indigo" id="stQualityPill" style="display:none;">—</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:11px;color:var(--text-muted);" id="stServerLabel">Cloudflare Edge</span>
+              <button class="btn btn-sm btn-danger" id="btnStCancel" style="display:none;" onclick="cancelSpeedTest()">Cancel</button>
+              <button class="btn btn-sm btn-primary" id="btnStStart" onclick="startSpeedTest()">Start Speed Test</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:center;">
+            <div style="display:flex;flex-direction:column;align-items:center;">
+              <svg viewBox="0 0 240 148" style="width:100%;max-width:240px;display:block;">
+                <path d="M 24 128 A 96 96 0 0 1 216 128" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="14" stroke-linecap="round"/>
+                <path id="stGaugeArc" d="M 24 128 A 96 96 0 0 1 216 128" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="301.6" stroke-dashoffset="301.6" style="transition:stroke-dashoffset 0.18s ease, stroke 0.25s ease;"/>
+                <text x="120" y="96" text-anchor="middle" fill="#eef2f9" font-size="30" font-weight="800" font-family="Cascadia Code, monospace" id="stGaugeNum">0.0</text>
+                <text x="120" y="116" text-anchor="middle" fill="#92a0b8" font-size="11" font-weight="600" id="stGaugeUnit">Mbps</text>
+                <text x="120" y="136" text-anchor="middle" fill="#64748b" font-size="10.5" id="stPhaseLabel">Multi-stream · warmup trimmed</text>
+              </svg>
+              <div class="bar-track" style="width:100%;height:5px;margin-top:2px;"><div class="bar-fill" id="stProgressBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));"></div></div>
+            </div>
+            <div class="stack" style="gap:10px;">
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;">
+                <div class="energy-kpi"><div class="energy-kpi-k">Ping</div><div class="energy-kpi-v" id="stPing" style="font-size:18px;color:var(--emerald);">—</div><div class="energy-kpi-s">median ms</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Jitter</div><div class="energy-kpi-v" id="stJitter" style="font-size:18px;color:var(--amber);">—</div><div class="energy-kpi-s">avg diff ms</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Download</div><div class="energy-kpi-v" id="stDown" style="font-size:18px;color:var(--accent);">—</div><div class="energy-kpi-s" id="stDownMeta">4 streams Mbps</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Upload</div><div class="energy-kpi-v" id="stUp" style="font-size:18px;color:var(--accent-2);">—</div><div class="energy-kpi-s" id="stUpMeta">3 streams Mbps</div></div>
+              </div>
+              <div class="chart-box" style="height:82px;"><canvas id="stChart"></canvas></div>
+            </div>
+          </div>
+          <div id="stErrorBox" style="display:none;font-size:11.5px;color:var(--rose);"></div>
+          <div id="stHistoryRow" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--text-dim);"></div>
+        </div>
         <div class="grid-3" id="pingsRow" style="margin-bottom:14px;"></div>
         <div class="grid-3" id="adaptersRow" style="margin-bottom:14px;"></div>
         <div class="toolbar">
@@ -1231,6 +1580,35 @@
           </div>
 
           <div class="grid-3" id="healthChecksGrid"></div>
+
+          <!-- Multi-Source Drivers & BIOS Update Hub -->
+          <div class="card tilt-card stack" style="gap:12px;" id="driverHubCard">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="card-title">Drivers &amp; BIOS Update Hub</span>
+                  <span class="pill muted" id="drvScanPill">IDLE</span>
+                  <span class="pill amber" id="drvNewerPill" style="display:none;">0 updates</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);" id="drvScanMeta">Scans local BIOS/UEFI + Microsoft Update Catalog (HWID) + Windows Update + OEM/SoC portals.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btnOpenOemDrv" onclick="openOemDriverApp()" style="display:none;">Open OEM App</button>
+                <button class="btn btn-sm btn-primary" id="btnScanDrivers" onclick="startDriverScan()">Scan Drivers &amp; BIOS</button>
+              </div>
+            </div>
+            <div class="bar-track" style="height:5px;"><div class="bar-fill" id="drvProgressBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--emerald));"></div></div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+              <div class="energy-kpi"><div class="energy-kpi-k">Current BIOS</div><div class="energy-kpi-v" id="drvBiosVer" style="font-size:15px;color:var(--accent);">—</div><div class="energy-kpi-s" id="drvBiosMeta">Run scan to inspect</div></div>
+              <div class="energy-kpi"><div class="energy-kpi-k">Update Catalog (HWID)</div><div class="energy-kpi-v" id="drvCatCount" style="font-size:15px;color:var(--emerald);">—</div><div class="energy-kpi-s" id="drvCatStatus">Checks WHQL even if WU=0</div></div>
+              <div class="energy-kpi"><div class="energy-kpi-k">Windows Update Queue</div><div class="energy-kpi-v" id="drvWuCount" style="font-size:15px;color:var(--amber);">—</div><div class="energy-kpi-s" id="drvWuStatus">Drivers &amp; UEFI capsules</div></div>
+            </div>
+            <div id="drvVendorLinks" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            <div id="drvProblemsBox" style="display:none;font-size:11.5px;"></div>
+            <div id="drvCatalogBox" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <div id="drvWuBox" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <div style="font-size:10.5px;color:var(--text-muted);">Safety policy: Pulse never silently flashes BIOS/UEFI. Firmware installs require AC power, ≥40% battery, Admin, and explicit confirmation. Catalog .cab packages come directly from Microsoft (verify ARM64 vs x64 in Details before installing).</div>
+          </div>
 
           <div class="grid-2">
             <div class="card stack" style="gap:9px;">
@@ -1475,6 +1853,7 @@ const CAT_COLORS = { Video:"#f472b6", Images:"#38bdf8", Audio:"#a78bfa", Archive
 const TM_COLORS = ["#0e7490","#4338ca","#0f766e","#b45309","#9f1239","#1d4ed8","#6d28d9","#047857","#a16207","#be185d","#334155","#0369a1"];
 const TAB_META = {
   overview: ["Command Deck", "Live telemetry & hardware controls"],
+  energy: ["Energy Lab", "Live power flow, per-app watts, simulator, Battery Guard & cost"],
   perf: ["Performance Lab", "Turbo modes, real benchmarks & DNS race"],
   fun: ["Fun Lab", "Reactive visuals, voice synth, soundboard & games"],
   processes: ["Processes", "Deep inspector, priority, freeze/resume & tree kill"],
@@ -1489,6 +1868,11 @@ const TAB_META = {
 
 const COMMANDS = [
   { name: "Go to Command Deck", cat: "Nav", fn: () => switchTab("overview") },
+  { name: "Go to Energy Lab (Power Flow, Simulator & Cost)", cat: "Power", fn: () => switchTab("energy") },
+  { name: "Toggle Creative / Classic Interface", cat: "UI", fn: toggleCreativeUi },
+  { name: "Toggle Floating Quick-Nav Dock", cat: "UI", fn: toggleDock },
+  { name: "Toggle Compact Sidebar", cat: "UI", fn: toggleSidebarCompact },
+  { name: "Reset Battery Trip Computer", cat: "Power", fn: resetTrip },
   { name: "Go to Performance Lab & Benchmarks", cat: "Perf", fn: () => switchTab("perf") },
   { name: "Go to Fun Lab (Visualizer & Games)", cat: "Fun", fn: () => switchTab("fun") },
   { name: "ACTIVATE Turbo / Gaming Mode", cat: "Perf", fn: () => setPerfMode("turbo") },
@@ -1504,9 +1888,11 @@ const COMMANDS = [
   { name: "Go to Disk Radar / Treemap", cat: "Nav", fn: () => switchTab("disk") },
   { name: "Go to Duplicate File Finder", cat: "Nav", fn: () => { switchTab("disk"); setDiskMode("dups"); } },
   { name: "Go to Network & Ports", cat: "Nav", fn: () => switchTab("network") },
+  { name: "Run Internet Speed Test (Ping / Down / Up)", cat: "Network", fn: () => { switchTab("network"); startSpeedTest(); } },
   { name: "Go to Startup Apps Manager", cat: "Nav", fn: () => switchTab("startup") },
   { name: "Go to Windows Services", cat: "Nav", fn: () => switchTab("services") },
   { name: "Go to Clipboard Vault", cat: "Nav", fn: () => switchTab("clipboard") },
+  { name: "Scan Drivers & BIOS (Update Catalog + WU)", cat: "Laptop", fn: () => { switchTab("health"); startDriverScan(); } },
   { name: "Go to Laptop Health & Battery Wear", cat: "Laptop", fn: () => switchTab("health") },
   { name: "Open Standalone HTML Laptop Report", cat: "Laptop", fn: exportHtmlReport },
   { name: "Save Laptop Comparison Profile (.json)", cat: "Laptop", fn: saveLaptopProfile },
@@ -1619,18 +2005,20 @@ function setRefreshRate(val) {
 function switchTab(tab) {
   activeTab = tab;
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".dock-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + tab));
   document.getElementById("pageTitle").textContent = TAB_META[tab][0];
   document.getElementById("pageSub").textContent = TAB_META[tab][1];
   if (tab === "overview") { drawCharts(); loadCleanupInfo(); loadControlsState(); }
+  if (tab === "energy") { loadEnergyLab(); }
   if (tab === "perf") { loadCpuControl(); loadHwSpecs(); loadBenchPB(); loadProBalance(); }
   if (tab === "fun") { loadVoices(); startVizLoop(); }
   if (tab === "processes") loadProcesses();
   if (tab === "disk") loadDiskTargets();
-  if (tab === "network") { loadPorts(); loadPings(); }
+  if (tab === "network") { loadPorts(); loadPings(); pollSpeedTestOnce(); }
   if (tab === "startup") loadStartup();
   if (tab === "services") loadServices();
-  if (tab === "health") { loadLaptopHealth(); renderCompareTable(); }
+  if (tab === "health") { loadLaptopHealth(); renderCompareTable(); pollDriverStatusOnce(); }
   if (tab === "tools") { loadEvents("Application"); loadHosts(); loadHistCount(); }
   if (tab === "clipboard") loadClips();
 }
@@ -1679,10 +2067,12 @@ function paletteKey(e) {
 function runPalCmd(i) { const c = palFiltered[i]; closePalette(); if (c) c.fn(); }
 
 document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "u") { e.preventDefault(); toggleCreativeUi(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") { closeHudOverlay(); closePalette(); closeDrawer(); closeModal(); return; }
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
   if (e.key === "1") switchTab("overview");
+  else if (e.key.toLowerCase() === "e") switchTab("energy");
   else if (e.key === "2") switchTab("perf");
   else if (e.key === "3") switchTab("fun");
   else if (e.key === "4") switchTab("processes");
@@ -1967,6 +2357,21 @@ async function pollMetrics() {
           `<div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>` +
         `</div>`;
       }).join("");
+
+      window._lastBreakdown = bd;
+      window._lastMetrics = m;
+      const tel = bd.telemetry || {};
+      const pp = document.getElementById("privacyTopPill");
+      if (tel.cameraActive || tel.micActive) {
+        pp.classList.add("active");
+        const label = (tel.cameraActive && tel.micActive) ? "CAM + MIC LIVE" : (tel.cameraActive ? "CAMERA LIVE" : "MIC LIVE");
+        document.getElementById("privacyTopText").textContent = label;
+      } else {
+        pp.classList.remove("active");
+      }
+      if (activeTab === "energy") {
+        renderPowerFlowFromSnapshot(bd, m);
+      }
     }
 
     if (activeTab === "overview") drawCharts();
@@ -3133,6 +3538,246 @@ function importLaptopProfile(inp) {
 }
 function clearCompareProfiles() { localStorage.removeItem("pulse_profiles"); renderCompareTable(); toast("Cleared comparison table."); }
 
+// ---- Reliable Built-in Internet Speed Test ----
+let _stTimer = null;
+function mbpsToArcPct(mbps) {
+  // Smooth log-ish curve: 0 -> 0%, 10 -> 26%, 50 -> 50%, 100 -> 62%, 300 -> 80%, 1000 -> 100%
+  const v = Math.max(0, Number(mbps || 0));
+  if (v <= 0) return 0;
+  return Math.min(1, Math.log10(v + 1) / 3.0);
+}
+async function startSpeedTest() {
+  try {
+    document.getElementById("stErrorBox").style.display = "none";
+    await api("/api/net/speedtest/start", { method: "POST" });
+    if (_stTimer) clearInterval(_stTimer);
+    pollSpeedTestOnce();
+    _stTimer = setInterval(pollSpeedTestOnce, 250);
+  } catch (e) {
+    const eb = document.getElementById("stErrorBox");
+    eb.textContent = "Could not start speed test: " + e.message;
+    eb.style.display = "block";
+  }
+}
+async function cancelSpeedTest() {
+  try { await api("/api/net/speedtest/cancel", { method: "POST" }); } catch {}
+}
+async function pollSpeedTestOnce() {
+  try {
+    const st = await api("/api/net/speedtest/status");
+    const pill = document.getElementById("stStatePill");
+    const stateMap = { idle: ["READY", "muted"], ping: ["PING", "amber"], download: ["DOWNLOADING", "indigo"], upload: ["UPLOADING", "amber"], done: ["DONE", "green"], cancelled: ["CANCELLED", "muted"], error: ["ERROR", "rose"] };
+    const meta = stateMap[st.state] || ["READY", "muted"];
+    pill.textContent = meta[0];
+    pill.className = "pill " + meta[1];
+
+    document.getElementById("stPhaseLabel").textContent = st.phaseLabel || "Ready";
+    document.getElementById("stProgressBar").style.width = `${Number(st.progressPct || 0)}%`;
+    document.getElementById("stServerLabel").textContent = st.server || "Cloudflare Edge";
+    document.getElementById("btnStStart").disabled = !!st.running;
+    document.getElementById("btnStStart").textContent = st.running ? "Testing..." : "Start Speed Test";
+    document.getElementById("btnStCancel").style.display = st.running ? "inline-flex" : "none";
+
+    const showVal = st.state === "download" || st.state === "upload" ? st.liveMbps : (st.downMbps || 0);
+    document.getElementById("stGaugeNum").textContent = Number(showVal || 0).toFixed(1);
+    const arc = document.getElementById("stGaugeArc");
+    const maxLen = 301.6;
+    arc.style.strokeDashoffset = (maxLen * (1 - mbpsToArcPct(showVal))).toFixed(1);
+    arc.style.stroke = st.state === "upload" ? "var(--accent-2)" : (st.state === "done" ? "var(--emerald)" : "var(--accent)");
+
+    document.getElementById("stPing").textContent = st.pingMs > 0 ? st.pingMs.toFixed(1) : "—";
+    document.getElementById("stJitter").textContent = st.jitterMs > 0 || st.pingMs > 0 ? st.jitterMs.toFixed(1) : "—";
+    document.getElementById("stDown").textContent = st.downMbps > 0 ? st.downMbps.toFixed(1) : "—";
+    document.getElementById("stUp").textContent = st.upMbps > 0 ? st.upMbps.toFixed(1) : "—";
+    document.getElementById("stDownMeta").textContent = st.downMbps > 0 ? `Peak ${st.peakDownMbps} · ${st.downMbTransferred} MB` : "4 streams Mbps";
+    document.getElementById("stUpMeta").textContent = st.upMbps > 0 ? `Peak ${st.peakUpMbps} · ${st.upMbTransferred} MB` : "3 streams Mbps";
+
+    const qp = document.getElementById("stQualityPill");
+    if (st.quality) { qp.textContent = st.quality; qp.style.display = "inline-flex"; }
+    else qp.style.display = "none";
+
+    const eb = document.getElementById("stErrorBox");
+    if (st.error) { eb.textContent = st.error; eb.style.display = "block"; }
+    else eb.style.display = "none";
+
+    drawSpeedChart(st.samples || []);
+
+    const hist = st.history || [];
+    document.getElementById("stHistoryRow").innerHTML = hist.length
+      ? `<span style="color:var(--text-muted);font-weight:600;margin-right:4px;">RECENT:</span>` +
+        hist.slice(0, 5).map(h => `<span class="pill muted" title="${esc(h.server || '')}">${esc(h.time.slice(5))} · ↓${h.downMbps} ↑${h.upMbps} Mbps · ${h.pingMs}ms</span>`).join("")
+      : "";
+
+    if (!st.running && _stTimer) {
+      clearInterval(_stTimer);
+      _stTimer = null;
+    }
+  } catch (e) {
+    if (_stTimer) { clearInterval(_stTimer); _stTimer = null; }
+    const eb = document.getElementById("stErrorBox");
+    if (eb) { eb.textContent = "Speed test API unavailable (" + e.message + ") — launch the updated Pulse.exe."; eb.style.display = "block"; }
+  }
+}
+function drawSpeedChart(samples) {
+  const c = document.getElementById("stChart");
+  if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth || 420;
+  const h = c.clientHeight || 82;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  if (!samples || samples.length < 2) {
+    ctx.fillStyle = "#64748b"; ctx.font = "11px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Click Start Speed Test for live throughput graph", w / 2, h / 2 + 4);
+    return;
+  }
+  const maxV = Math.max(10, ...samples.map(s => Number(s.mbps || 0))) * 1.12;
+  const drawSeries = (phase, color, fill) => {
+    const pts = [];
+    samples.forEach((s, i) => {
+      if (s.phase !== phase) return;
+      const x = (i / Math.max(1, samples.length - 1)) * w;
+      const y = h - 8 - (Number(s.mbps || 0) / maxV) * (h - 18);
+      pts.push([x, y]);
+    });
+    if (pts.length < 2) return;
+    ctx.beginPath();
+    pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+    ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.lineTo(pts[pts.length - 1][0], h - 6); ctx.lineTo(pts[0][0], h - 6); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+  };
+  drawSeries("down", "#22d3ee", "rgba(34,211,238,0.16)");
+  drawSeries("up", "#818cf8", "rgba(129,140,248,0.16)");
+}
+
+// ---- Multi-Source Drivers & BIOS Update Hub ----
+let _drvTimer = null;
+async function startDriverScan() {
+  try {
+    await api("/api/drivers/scan", { method: "POST" });
+    if (_drvTimer) clearInterval(_drvTimer);
+    pollDriverStatusOnce();
+    _drvTimer = setInterval(pollDriverStatusOnce, 700);
+  } catch (e) {
+    document.getElementById("drvScanMeta").textContent = "Driver scan API unavailable (" + e.message + ") — launch the latest Pulse.exe.";
+  }
+}
+async function pollDriverStatusOnce() {
+  try {
+    const s = await api("/api/drivers/status");
+    const sp = document.getElementById("drvScanPill");
+    sp.textContent = s.scanning ? "SCANNING" : (s.error ? "ERROR" : (s.lastScanTime ? "DONE " + s.lastScanTime : "IDLE"));
+    sp.className = s.scanning ? "pill amber" : (s.error ? "pill rose" : (s.lastScanTime ? "pill green" : "pill muted"));
+    document.getElementById("drvScanMeta").textContent = s.error ? s.error : (s.statusText || "Ready");
+    document.getElementById("drvProgressBar").style.width = `${Number(s.progressPct || 0)}%`;
+    document.getElementById("btnScanDrivers").disabled = !!s.scanning;
+    document.getElementById("btnScanDrivers").textContent = s.scanning ? "Scanning..." : "Scan Drivers & BIOS";
+
+    const bios = s.bios || {};
+    if (bios.version) {
+      document.getElementById("drvBiosVer").textContent = `${bios.manufacturer || ""} ${bios.version}`.trim();
+      document.getElementById("drvBiosMeta").textContent = `${bios.releaseDate || ""} · ${bios.arch || ""}`.trim();
+    }
+    document.getElementById("drvCatCount").textContent = s.catalogNewerCount > 0 ? `${s.catalogNewerCount} newer` : (s.catalogQueriedCount > 0 ? "Up to date" : "—");
+    document.getElementById("drvCatStatus").textContent = s.catalogStatus || "";
+    const wu = s.wuUpdates || [];
+    document.getElementById("drvWuCount").textContent = s.lastScanTime ? `${wu.length} queued` : "—";
+    document.getElementById("drvWuStatus").textContent = s.wuStatus || "";
+
+    const totalNewer = Number(s.catalogNewerCount || 0) + wu.length;
+    const np = document.getElementById("drvNewerPill");
+    if (totalNewer > 0) { np.textContent = `${totalNewer} update(s)`; np.style.display = "inline-flex"; }
+    else np.style.display = "none";
+
+    const oemApps = s.oemApps || [];
+    const ob = document.getElementById("btnOpenOemDrv");
+    if (oemApps.length > 0) { ob.textContent = "Open " + oemApps[0].split(" ").slice(0, 2).join(" "); ob.style.display = "inline-flex"; }
+    else ob.style.display = "none";
+
+    const links = s.vendorLinks || [];
+    document.getElementById("drvVendorLinks").innerHTML = links.map(l =>
+      `<button class="btn btn-sm" onclick="openDriverUrl('${esc(l.url)}')">${esc(l.label)} ↗</button>`
+    ).join("");
+
+    const probs = s.problems || [];
+    const pb = document.getElementById("drvProblemsBox");
+    if (probs.length > 0) {
+      pb.style.display = "block";
+      pb.innerHTML = `<div style="font-size:10.5px;font-weight:700;color:var(--amber);margin-bottom:4px;">DEVICE MANAGER FLAGS (${probs.length})</div>` +
+        probs.map(p => `<div style="padding:5px 9px;border-radius:8px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.25);margin-bottom:4px;"><b>${esc(p.name)}</b> — Code ${p.code}: ${esc(p.meaning)}</div>`).join("");
+    } else pb.style.display = "none";
+
+    const cat = s.catalogUpdates || [];
+    document.getElementById("drvCatalogBox").innerHTML = cat.length
+      ? `<div style="font-size:10.5px;font-weight:700;color:var(--text-muted);margin-top:4px;">MICROSOFT UPDATE CATALOG (BY HARDWARE ID)</div>` +
+        cat.map(c => {
+          const newer = !!c.isNewer;
+          const badge = newer ? `<span class="pill amber" style="font-size:9px;padding:1px 6px;">NEWER</span>` : `<span class="pill green" style="font-size:9px;padding:1px 6px;">CURRENT</span>`;
+          const fw = c.isFirmware ? `<span class="pill rose" style="font-size:9px;padding:1px 6px;">BIOS/FW</span>` : "";
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,0.025);border:1px solid ${newer ? 'rgba(251,191,36,0.35)' : 'rgba(255,255,255,0.06)'};flex-wrap:wrap;">` +
+            `<div style="flex:1;min-width:220px;">` +
+              `<div style="font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${esc(c.deviceName)} ${badge} ${fw}</div>` +
+              `<div style="font-size:11px;color:var(--text-dim);">Installed: <code>${esc(c.installedVersion)}</code> (${esc(c.installedDate)}) → Catalog: <code>${esc(c.catalogVersion)}</code> (${esc(c.catalogDate)}${c.size ? ' · ' + esc(c.size) : ''})</div>` +
+              `<div style="font-size:10px;color:var(--text-muted);margin-top:1px;">${esc(c.title)}</div>` +
+            `</div>` +
+            `<div style="display:flex;gap:6px;flex-wrap:wrap;">` +
+              `<button class="btn btn-sm" onclick="openDriverUrl('${esc(c.detailsUrl)}')">Details</button>` +
+              (newer ? `<button class="btn btn-sm btn-primary" onclick="downloadCatalogDriver('${esc(c.updateId)}')">Get .CAB</button>` : ``) +
+            `</div>` +
+          `</div>`;
+        }).join("")
+      : "";
+
+    document.getElementById("drvWuBox").innerHTML = wu.length
+      ? `<div style="font-size:10.5px;font-weight:700;color:var(--text-muted);margin-top:4px;">WINDOWS UPDATE QUEUE</div>` +
+        wu.map(u => {
+          const fw = u.isFirmware ? `<span class="pill rose" style="font-size:9px;padding:1px 6px;">BIOS/FW</span>` : "";
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.28);flex-wrap:wrap;">` +
+            `<div style="flex:1;min-width:220px;"><div style="font-weight:600;color:var(--text);">${esc(u.title)} ${fw}</div><div style="font-size:11px;color:var(--text-dim);">${esc(u.driverClass || '')} · ${esc(u.date || '')} · ${u.sizeMb || 0} MB</div></div>` +
+            `<button class="btn btn-sm btn-primary" onclick="installWuDriver('${esc(u.updateId)}', ${!!u.isFirmware}, '${esc(u.title)}')">Install</button>` +
+          `</div>`;
+        }).join("")
+      : "";
+
+    if (!s.scanning && _drvTimer) { clearInterval(_drvTimer); _drvTimer = null; }
+  } catch (e) {
+    if (_drvTimer) { clearInterval(_drvTimer); _drvTimer = null; }
+  }
+}
+async function openDriverUrl(url) {
+  try { await api("/api/drivers/open-url", { method: "POST", body: { url } }); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function openOemDriverApp() {
+  try { await api("/api/drivers/open-oem", { method: "POST" }); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function downloadCatalogDriver(updateId) {
+  toast("Resolving official Microsoft download link...");
+  try {
+    const r = await api("/api/drivers/catalog-link", { method: "POST", body: { updateId } });
+    if (r.ok && r.urls && r.urls.length) {
+      await openDriverUrl(r.urls[0]);
+      toast("Opened official Microsoft .cab/.msu download!");
+    } else toast(r.message || "Could not resolve link.", "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function installWuDriver(updateId, isFw, title) {
+  const msg = isFw
+    ? `Install BIOS/Firmware update "${title}"? Keep AC charger plugged in and battery ≥40%.`
+    : `Install driver update "${title}" via Windows Update?`;
+  confirmAction(isFw ? "Install Firmware / BIOS Update" : "Install Driver Update", msg, "Install", async () => {
+    try {
+      const r = await api("/api/drivers/wu-install", { method: "POST", body: { updateId } });
+      toast(r.message || (r.ok ? "Installed!" : "Failed"), r.ok ? "ok" : "err");
+      startDriverScan();
+    } catch (e) { toast(e.message, "err"); }
+  }, isFw);
+}
+
 // Network Tools
 async function runTraceroute() {
   const host = document.getElementById("traceHost").value.trim() || "1.1.1.1";
@@ -3159,19 +3804,407 @@ async function loadWifiProfiles() {
   } catch {}
 }
 
+// ---- Creative UI Mode, Floating Dock & Navigation Helpers ----
+function setCreativeUi(on) {
+  document.body.classList.toggle("creative-ui", on);
+  localStorage.setItem("pulse_creative_ui", on ? "1" : "0");
+  const btn = document.getElementById("btnCreativeUi");
+  if (btn) {
+    btn.classList.toggle("on", on);
+    btn.textContent = on ? "✦ Creative UI" : "◈ Classic UI";
+  }
+  if (on && localStorage.getItem("pulse_show_dock") !== "0") {
+    document.body.classList.add("show-dock");
+  } else if (!on && localStorage.getItem("pulse_show_dock") !== "1") {
+    document.body.classList.remove("show-dock");
+  }
+}
+function toggleCreativeUi() {
+  const next = !document.body.classList.contains("creative-ui");
+  setCreativeUi(next);
+  toast(next ? "Creative interactive UI enabled!" : "Switched to Classic UI");
+}
+function toggleDock() {
+  const next = !document.body.classList.contains("show-dock");
+  document.body.classList.toggle("show-dock", next);
+  localStorage.setItem("pulse_show_dock", next ? "1" : "0");
+  toast(next ? "Floating dock visible" : "Floating dock hidden");
+}
+function toggleSidebarCompact() {
+  const next = !document.body.classList.contains("nav-compact");
+  document.body.classList.toggle("nav-compact", next);
+  localStorage.setItem("pulse_nav_compact", next ? "1" : "0");
+}
+function filterNavItems(q) {
+  const term = (q || "").trim().toLowerCase();
+  document.querySelectorAll(".nav .nav-btn").forEach(btn => {
+    const label = (btn.querySelector(".nav-label") || btn).textContent.toLowerCase();
+    btn.classList.toggle("nav-hidden", !!term && !label.includes(term));
+  });
+}
+
+document.addEventListener("mousemove", e => {
+  if (!document.body.classList.contains("creative-ui")) return;
+  const card = e.target.closest(".tilt-card");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5;
+  const y = (e.clientY - r.top) / r.height - 0.5;
+  card.style.transform = `perspective(900px) rotateX(${(-y * 2.4).toFixed(2)}deg) rotateY(${(x * 2.4).toFixed(2)}deg)`;
+});
+document.addEventListener("mouseleave", e => {
+  if (e.target && e.target.classList && e.target.classList.contains("tilt-card"))
+    e.target.style.transform = "";
+}, true);
+
+// ---- Energy Lab ----
+let _selectedFlowKey = "cpu";
+let _lastLab = null;
+let _simSynced = false;
+let _lastCulpritPid = -1;
+
+const FLOW_TIPS = {
+  cpu: "Lower CPU load or switch to Efficiency Mode in Performance Lab to save the most watts.",
+  gpu: "Close hardware-accelerated video tabs or heavy Lively Wallpaper scenes when on battery.",
+  display: "Lowering brightness from 80% → 40% and switching to 60 Hz saves ~1.5–2.5 W.",
+  system: "RAM, board, PMIC, cooling fan, and USB peripherals share this baseline rail.",
+  audio: "Muting or lowering speaker volume trims audio amplifier draw during long sessions.",
+  camera: "Active webcam uses ~1.15 W extra; close video calls or tabs when finished.",
+  disk: "NVMe SSD stays low power when idle; heavy indexing or downloads trigger brief spikes.",
+  net: "Large Wi-Fi downloads keep the radio awake; offline work uses minimal idle power.",
+  other: "Unmetered rails outside the hardware EMI sensors (usually display, board & losses)."
+};
+
+function renderPowerFlowFromSnapshot(bd, m) {
+  if (!bd) return;
+  const mp = document.getElementById("elModePill");
+  if (bd.mode === "measured") { mp.textContent = "MEASURED · EMI"; mp.className = "pill green"; }
+  else if (bd.mode === "calibrating") { mp.textContent = "CALIBRATING EMI"; mp.className = "pill amber"; }
+  else if (bd.mode === "estimated_battery") { mp.textContent = "ESTIMATED · BATTERY"; mp.className = "pill amber"; }
+  else { mp.textContent = "ESTIMATED · AC"; mp.className = "pill muted"; }
+
+  document.getElementById("elTotalPill").textContent = `${Number(bd.totalW || 0).toFixed(1)} W total`;
+  document.getElementById("elFlowNote").textContent = bd.note || "";
+  const eBtn = document.getElementById("elBtnEnableEmi");
+  if (eBtn) eBtn.style.display = (!(m && m.isAdmin) && bd.emiFound && bd.emiStatus === "access_denied") ? "inline-flex" : "none";
+
+  const comps = bd.components || [];
+  const totalW = Math.max(0.1, Number(bd.totalW || 1));
+  const svg = document.getElementById("powerFlowSvg");
+  if (!svg) return;
+
+  const isBat = m && m.sensors && m.sensors.discharging && !m.sensors.powerOnline;
+  const hubTitle = isBat ? "BATTERY" : "AC / PWR";
+  const hubCol = isBat ? "#fbbf24" : "#34d399";
+  const slots = [
+    { x: 380, y: 24 }, { x: 565, y: 24 },
+    { x: 380, y: 92 }, { x: 565, y: 92 },
+    { x: 380, y: 160 }, { x: 565, y: 160 },
+    { x: 380, y: 228 }, { x: 565, y: 228 }
+  ];
+  const shown = comps.slice(0, slots.length);
+
+  let html = `<defs><filter id="glowF"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  shown.forEach((c, idx) => {
+    const s = slots[idx];
+    const w = Number(c.watts || 0);
+    const sw = Math.max(1.5, Math.min(6.5, 1.5 + (w / Math.max(4, totalW)) * 11));
+    const dur = Math.max(0.45, Math.min(4.0, 3.2 - (w / Math.max(4, totalW)) * 3.0));
+    const col = esc(c.color || "#94a3b8");
+    const cx1 = 235;
+    const cx2 = s.x - 95;
+    const dPath = `M 162 142 C ${cx1} 142, ${cx2} ${s.y + 24}, ${s.x} ${s.y + 24}`;
+    html += `<path d="${dPath}" fill="none" stroke="${col}" stroke-opacity="0.14" stroke-width="${sw + 2}" />`;
+    html += `<path class="energy-flow-line" d="${dPath}" stroke="${col}" stroke-width="${sw}" style="animation-duration:${dur.toFixed(2)}s;" />`;
+  });
+
+  html += `<g transform="translate(22,94)">` +
+    `<rect width="140" height="96" rx="18" fill="rgba(18,24,38,0.92)" stroke="${hubCol}" stroke-width="2" filter="url(#glowF)" />` +
+    `<text x="70" y="34" text-anchor="middle" fill="${hubCol}" font-size="11" font-weight="700" letter-spacing="1">${hubTitle}</text>` +
+    `<text x="70" y="64" text-anchor="middle" fill="#eef2f9" font-size="22" font-weight="800" font-family="Cascadia Code, monospace">${totalW.toFixed(1)} W</text>` +
+    `<text x="70" y="83" text-anchor="middle" fill="#92a0b8" font-size="10">${(m && m.hasBattery) ? m.batteryPct + '% charge' : 'Live total'}</text>` +
+  `</g>`;
+
+  shown.forEach((c, idx) => {
+    const s = slots[idx];
+    const col = esc(c.color || "#94a3b8");
+    const sel = c.key === _selectedFlowKey ? " selected" : "";
+    const w = Number(c.watts || 0);
+    const pct = Number(c.sharePct || 0);
+    html += `<g class="flow-node${sel}" style="color:${col};" transform="translate(${s.x},${s.y})" onclick="selectFlowNode('${esc(c.key)}')">` +
+      `<rect width="172" height="48" rx="12" fill="rgba(20,27,42,0.92)" stroke="${col}" stroke-opacity="${sel ? '1' : '0.45'}" stroke-width="1.3" />` +
+      `<circle cx="15" cy="24" r="4.5" fill="${col}" />` +
+      `<text x="27" y="20" fill="#eef2f9" font-size="11.5" font-weight="700">${esc(c.label.length > 15 ? c.label.slice(0, 14) + '…' : c.label)}</text>` +
+      `<text x="27" y="36" fill="#92a0b8" font-size="9.5">${esc((c.detail || '').slice(0, 20))}</text>` +
+      `<text x="162" y="21" text-anchor="end" fill="${col}" font-size="11.5" font-weight="800" font-family="Cascadia Code, monospace">${w.toFixed(2)}W</text>` +
+      `<text x="162" y="36" text-anchor="end" fill="#64748b" font-size="9.5" font-family="Cascadia Code, monospace">${pct.toFixed(0)}%</text>` +
+    `</g>`;
+  });
+  svg.innerHTML = html;
+
+  const active = comps.find(c => c.key === _selectedFlowKey) || comps[0];
+  if (active) {
+    document.getElementById("fdName").textContent = active.label;
+    document.getElementById("fdWatts").textContent = `${Number(active.watts || 0).toFixed(2)} W`;
+    document.getElementById("fdWatts").style.color = active.color || "var(--accent)";
+    document.getElementById("fdDetail").textContent = `${Number(active.sharePct || 0).toFixed(1)}% of total draw · ${active.detail || ""} ${active.measured ? "(Hardware Measured)" : "(Estimated)"}`;
+    document.getElementById("fdTip").textContent = FLOW_TIPS[active.key] || "";
+  }
+}
+
+function selectFlowNode(key) {
+  _selectedFlowKey = key;
+  if (window._lastBreakdown) renderPowerFlowFromSnapshot(window._lastBreakdown, window._lastMetrics);
+}
+
+function fmtElapsed(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rs = s % 60;
+  return h > 0 ? `${h}h ${String(m).padStart(2,"0")}m` : `${m}:${String(rs).padStart(2,"0")}`;
+}
+
+async function loadEnergyLab() {
+  if (window._lastBreakdown) renderPowerFlowFromSnapshot(window._lastBreakdown, window._lastMetrics);
+  try {
+    const lab = await api("/api/power/lab");
+    _lastLab = lab;
+
+    const tr = lab.trip || {};
+    document.getElementById("tripModeSub").textContent = tr.onBattery ? "Active battery discharge session" : "Plugged in (resets automatically when unplugged)";
+    document.getElementById("tripElapsed").textContent = fmtElapsed(tr.elapsedSec);
+    document.getElementById("tripPctRange").textContent = (tr.startPct >= 0 && tr.currentPct >= 0) ? `${tr.startPct}% → ${tr.currentPct}%` : "No battery";
+    document.getElementById("tripAvgW").textContent = `${Number(tr.avgW || 0).toFixed(1)} W`;
+    document.getElementById("tripPeakW").textContent = `Peak ${Number(tr.peakW || 0).toFixed(1)} W`;
+    document.getElementById("tripWh").textContent = `${Number(tr.whUsed || 0).toFixed(2)} Wh`;
+    document.getElementById("tripProjLeft").textContent = tr.projectedLeftMin > 0 ? `Proj: ~${Math.floor(tr.projectedLeftMin/60)}h ${tr.projectedLeftMin%60}m` : "Proj: —";
+
+    const d = lab.display || {};
+    if (d.available) {
+      document.getElementById("dispResHz").textContent = `${d.width}×${d.height} @ ${d.refreshHz} Hz`;
+      document.getElementById("dispHzTip").textContent = d.isHighRefresh ? "High refresh active (120 Hz draws more than 60 Hz)" : "Battery-friendly refresh rate";
+      const estSave = (d.isHighRefresh ? 0.65 : 0.0) + 0.55;
+      document.getElementById("dispSaveW").textContent = `~${estSave.toFixed(2)} W`;
+    } else {
+      document.getElementById("dispResHz").textContent = "N/A";
+    }
+
+    const alerts = lab.vampAlerts || [];
+    const vb = document.getElementById("vampAlertBanner");
+    if (alerts.length > 0) {
+      const top = alerts[0];
+      _lastCulpritPid = top.culpritPid || -1;
+      vb.classList.add("show");
+      document.getElementById("vampBannerTitle").textContent = `Energy Spike: ${top.watts} W at ${top.time} (baseline ${top.baselineW} W)`;
+      document.getElementById("vampBannerSub").textContent = `Top culprit: ${top.culprit} (~${top.culpritW} W)`;
+      document.getElementById("btnThrottleCulprit").style.display = top.culpritPid > 4 ? "inline-flex" : "none";
+      document.getElementById("vampHistoryList").innerHTML = alerts.slice(0, 3).map(a =>
+        `<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);">${a.time} · <b style="color:var(--rose);">${a.watts} W</b> (base ${a.baselineW} W) — ${esc(a.culprit)}</div>`
+      ).join("");
+    } else {
+      vb.classList.remove("show");
+      document.getElementById("vampHistoryList").textContent = "No energy spikes detected yet.";
+    }
+
+    const apps = lab.topApps || [];
+    document.getElementById("topAppsCount").textContent = `${apps.length} apps`;
+    document.getElementById("topAppsTable").innerHTML = apps.length ? apps.map(a => {
+      const pct = Math.max(0, Math.min(100, Number(a.sharePct || 0)));
+      const badges = `${a.usesCam ? '<span class="pill rose" style="font-size:9px;padding:1px 5px;margin-left:5px;">CAM</span>' : ''}${a.usesMic ? '<span class="pill amber" style="font-size:9px;padding:1px 5px;margin-left:4px;">MIC</span>' : ''}`;
+      const act = a.protected ? `<span style="font-size:10px;color:var(--text-muted);">System</span>` : `<button class="btn btn-sm" onclick="throttlePowerApp(${a.pid}, '${esc(a.name)}')">Throttle</button>`;
+      return `<div style="display:grid;grid-template-columns:1.4fr 110px 72px 72px 72px 72px 86px;gap:8px;align-items:center;padding:7px 10px;border-radius:9px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.05);">` +
+        `<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text);">${esc(a.name)}${badges} <span style="font-weight:400;font-size:10.5px;color:var(--text-muted);">(${a.procs})</span></div>` +
+        `<div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,var(--accent),var(--accent-2));"></div></div>` +
+        `<span style="font-family:var(--mono);font-weight:700;color:var(--amber);text-align:right;">${Number(a.watts).toFixed(2)} W</span>` +
+        `<span style="font-family:var(--mono);font-size:11px;color:var(--text-dim);text-align:right;">CPU ${a.cpuPct}%</span>` +
+        `<span style="font-family:var(--mono);font-size:11px;color:var(--accent-2);text-align:right;">GPU ${a.gpuPct}%</span>` +
+        `<span style="font-family:var(--mono);font-size:11px;color:var(--text-muted);text-align:right;">${a.memMb} MB</span>` +
+        `<div style="text-align:right;">${act}</div>` +
+      `</div>`;
+    }).join("") : `<div style="font-size:12px;color:var(--text-muted);">Collecting per-app samples... (ready in ~3 seconds)</div>`;
+
+    const cfg = lab.config || {};
+    const gp = document.getElementById("guardStatusPill");
+    gp.textContent = lab.guardStatus || "Disarmed";
+    gp.className = lab.guardActive ? "pill amber" : (cfg.autoGuardEnabled ? "pill green" : "pill muted");
+    if (document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "SELECT") {
+      document.getElementById("cfgGuardEnabled").checked = !!cfg.autoGuardEnabled;
+      document.getElementById("cfgGuardThr").value = cfg.autoGuardThresholdPct || 25;
+      document.getElementById("cfgGuardThrVal").textContent = (cfg.autoGuardThresholdPct || 25) + "%";
+      document.getElementById("cfgGuardBri").value = cfg.autoGuardBrightness || 35;
+      document.getElementById("cfgGuardBriVal").textContent = (cfg.autoGuardBrightness || 35) + "%";
+      document.getElementById("cfgGuardEco").checked = !!cfg.autoGuardEco;
+      document.getElementById("cfgVampAlerts").checked = !!cfg.vampireAlerts;
+      document.getElementById("cfgVampThr").value = cfg.vampireThresholdW || 16;
+      document.getElementById("cfgCurrency").value = cfg.currency || "€";
+      document.getElementById("cfgRateKwh").value = cfg.ratePerKwh != null ? cfg.ratePerKwh : 0.30;
+    }
+
+    const c = lab.cost || {};
+    const cur = c.currency || "€";
+    document.getElementById("costTodayWh").textContent = `${Number(c.todayWh || 0).toFixed(1)} Wh`;
+    document.getElementById("costTodayVal").textContent = `${cur}${Number(c.todayCost || 0).toFixed(3)}`;
+    document.getElementById("costMonthVal").textContent = `${cur}${Number(c.monthEstCost || 0).toFixed(2)}`;
+    document.getElementById("costYearVal").textContent = `${cur}${Number(c.yearEstCost || 0).toFixed(2)}`;
+    drawDailyCostChart(lab.history || []);
+
+    if (!_simSynced) { syncWhatIfToLive(); _simSynced = true; }
+    else updateWhatIfSim();
+  } catch (e) {
+    console.error("Energy Lab error:", e);
+    const msg = "Energy Lab API error (" + (e && e.message ? e.message : "unknown") + ") — make sure the latest Pulse.exe is running.";
+    const fn = document.getElementById("elFlowNote"); if (fn) fn.textContent = msg;
+    const tm = document.getElementById("tripModeSub"); if (tm) tm.textContent = "Backend unavailable (old Pulse.exe running?)";
+    const dt = document.getElementById("dispHzTip"); if (dt) dt.textContent = "Restart with latest Pulse.exe";
+  }
+}
+
+function syncWhatIfToLive() {
+  const tel = (window._lastBreakdown && window._lastBreakdown.telemetry) || {};
+  document.getElementById("simBri").value = tel.hasBrightness ? tel.brightnessPct : 40;
+  document.getElementById("simVol").value = tel.audioAvailable ? tel.audioVolume : 50;
+  document.getElementById("simCpu").value = Math.max(5, Math.min(100, Math.round(tel.cpuPct || 15)));
+  const isHigh = _lastLab && _lastLab.display && _lastLab.display.isHighRefresh;
+  document.getElementById("sim60Hz").checked = !isHigh;
+  updateWhatIfSim();
+}
+
+function updateWhatIfSim() {
+  const bri = Number(document.getElementById("simBri").value || 40);
+  const vol = Number(document.getElementById("simVol").value || 50);
+  const cpu = Number(document.getElementById("simCpu").value || 20);
+  const use60 = document.getElementById("sim60Hz").checked;
+  const oledDark = document.getElementById("simOledDark").checked;
+
+  document.getElementById("simBriVal").textContent = bri + "%";
+  document.getElementById("simVolVal").textContent = vol + "%";
+  document.getElementById("simCpuVal").textContent = cpu + "%";
+
+  const simDisp = (0.55 + 2.8 * Math.pow(bri / 100, 1.4)) * (oledDark ? 0.80 : 1.0) - (use60 ? 0.55 : 0.0);
+  const simCpu = 0.6 + 18.0 * Math.pow(cpu / 100, 1.3);
+  const simAudio = 0.04 + 1.1 * Math.pow(vol / 100, 1.35);
+  const simW = Math.max(2.6, Math.max(0.35, simDisp) + simCpu + simAudio + 2.55);
+
+  const liveW = (_lastLab && _lastLab.liveWatts > 0.3) ? _lastLab.liveWatts : ((window._lastBreakdown && window._lastBreakdown.totalW) || simW);
+  const remWh = (_lastLab && _lastLab.remainingWh > 1) ? _lastLab.remainingWh : 50;
+  const diffW = liveW - simW;
+
+  document.getElementById("simOutW").textContent = `${simW.toFixed(1)} W`;
+  document.getElementById("simDeltaW").textContent = `${diffW >= 0 ? 'Saves ' : 'Adds '}${Math.abs(diffW).toFixed(1)} W vs live (${liveW.toFixed(1)} W)`;
+
+  const liveMin = (remWh / Math.max(0.5, liveW)) * 60;
+  const simMin = (remWh / Math.max(0.5, simW)) * 60;
+  const gain = Math.round(simMin - liveMin);
+  const gainEl = document.getElementById("simGainMin");
+  gainEl.textContent = gain >= 0 ? `+${gain} min` : `${gain} min`;
+  gainEl.style.color = gain >= 0 ? "var(--emerald)" : "var(--rose)";
+  document.getElementById("simProjRuntime").textContent = `Proj: ~${Math.floor(simMin/60)}h ${Math.round(simMin%60)}m`;
+}
+
+async function resetTrip() {
+  try { await api("/api/power/trip/reset", { method: "POST" }); toast("Trip computer reset"); loadEnergyLab(); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function clearVampAlerts() {
+  try { await api("/api/power/clear-alerts", { method: "POST" }); loadEnergyLab(); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function throttleLatestCulprit() {
+  if (_lastCulpritPid > 4) await throttlePowerApp(_lastCulpritPid, "culprit");
+}
+async function throttlePowerApp(pid, name) {
+  try {
+    const r = await api("/api/power/throttle", { method: "POST", body: { pid } });
+    toast(r.message || (r.ok ? `Throttled ${name}` : "Failed"), r.ok ? "ok" : "err");
+  } catch (e) { toast(e.message, "err"); }
+}
+async function openDisplaySettings() {
+  try { await api("/api/power/open-display", { method: "POST" }); }
+  catch (e) { toast(e.message, "err"); }
+}
+async function savePowerConfig() {
+  try {
+    const body = {
+      autoGuardEnabled: document.getElementById("cfgGuardEnabled").checked,
+      autoGuardThresholdPct: Number(document.getElementById("cfgGuardThr").value),
+      autoGuardBrightness: Number(document.getElementById("cfgGuardBri").value),
+      autoGuardEco: document.getElementById("cfgGuardEco").checked,
+      vampireAlerts: document.getElementById("cfgVampAlerts").checked,
+      vampireThresholdW: Number(document.getElementById("cfgVampThr").value),
+      currency: document.getElementById("cfgCurrency").value,
+      ratePerKwh: Number(document.getElementById("cfgRateKwh").value)
+    };
+    await api("/api/power/config", { method: "POST", body });
+    toast("Energy Lab settings saved!");
+    loadEnergyLab();
+  } catch (e) { toast(e.message, "err"); }
+}
+
+function drawDailyCostChart(hist) {
+  const c = document.getElementById("dailyWhChart");
+  if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth || 320;
+  const h = c.clientHeight || 125;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  if (!hist || !hist.length) {
+    ctx.fillStyle = "#64748b"; ctx.font = "11px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Logging today's energy usage...", w / 2, h / 2);
+    return;
+  }
+  const rows = hist.slice(-14);
+  const maxWh = Math.max(1, ...rows.map(r => Number(r.wh || 0)));
+  const gap = 6;
+  const bw = Math.max(10, (w - 24 - gap * (rows.length - 1)) / rows.length);
+  rows.forEach((r, i) => {
+    const val = Number(r.wh || 0);
+    const bh = Math.max(4, (val / maxWh) * (h - 32));
+    const x = 12 + i * (bw + gap);
+    const y = h - 18 - bh;
+    const grad = ctx.createLinearGradient(0, y, 0, h - 18);
+    grad.addColorStop(0, "#22d3ee"); grad.addColorStop(1, "rgba(129,140,248,0.45)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, bw, bh);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "9px Cascadia Code, monospace"; ctx.textAlign = "center";
+    ctx.fillText((r.date || "").slice(5), x + bw / 2, h - 5);
+  });
+}
+
 // Boot
 const savedTheme = localStorage.getItem("pulse_theme") || "cyan";
 setTheme(savedTheme);
+if (localStorage.getItem("pulse_nav_compact") === "1") document.body.classList.add("nav-compact");
+const creativePref = localStorage.getItem("pulse_creative_ui");
+setCreativeUi(creativePref === "1");
+if (localStorage.getItem("pulse_show_dock") === "1") document.body.classList.add("show-dock");
 pollMetrics();
 loadCleanupInfo();
 loadControlsState();
 pollTimer = setInterval(pollMetrics, refreshMs);
 setInterval(() => {
   if (document.hidden) return;
+  if (activeTab === "energy") loadEnergyLab();
   if (activeTab === "processes") loadProcesses();
   if (activeTab === "network") loadPings();
   if (activeTab === "clipboard") loadClips();
 }, 3200);
 </script>
+<nav class="floating-dock" id="floatingDock" aria-label="Quick navigation dock">
+  <button class="dock-btn active" data-tab="overview" onclick="switchTab('overview')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>Deck</button>
+  <button class="dock-btn" data-tab="energy" onclick="switchTab('energy')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 10-12h-7l1-8z"/></svg>Energy</button>
+  <button class="dock-btn" data-tab="perf" onclick="switchTab('perf')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 12l6-6"/></svg>Perf</button>
+  <button class="dock-btn" data-tab="fun" onclick="switchTab('fun')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Fun</button>
+  <button class="dock-btn" data-tab="processes" onclick="switchTab('processes')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Procs</button>
+  <button class="dock-btn" data-tab="disk" onclick="switchTab('disk')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.3 6.3"/></svg>Disk</button>
+  <button class="dock-btn" data-tab="network" onclick="switchTab('network')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/></svg>Net</button>
+  <button class="dock-btn" data-tab="health" onclick="switchTab('health')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Health</button>
+  <span class="dock-sep"></span>
+  <button class="dock-btn" onclick="openPalette()" title="Command Palette (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+</nav>
 </body>
 </html>

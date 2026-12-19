@@ -53,6 +53,13 @@ namespace PulseApp
         int GetMute(out bool pbMute);
     }
 
+    [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IAudioMeterInformation
+    {
+        [PreserveSig]
+        int GetPeakValue(out float pfPeak);
+    }
+
     internal static class Controls
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -256,6 +263,58 @@ namespace PulseApp
             catch
             {
                 return new Dictionary<string, object> { { "available", false } };
+            }
+        }
+
+        public static Dictionary<string, object> GetAudioTelemetry()
+        {
+            IMMDeviceEnumerator enumerator = null;
+            IMMDevice dev = null;
+            object volObj = null;
+            object meterObj = null;
+            try
+            {
+                enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+                int hr = enumerator.GetDefaultAudioEndpoint(0, 1, out dev); // eRender=0, eMultimedia=1
+                if (hr != 0 || dev == null)
+                    return new Dictionary<string, object> { { "available", false }, { "volume", 0 }, { "muted", false }, { "peak", 0.0 } };
+
+                float level = 0f;
+                bool muted = false;
+                Guid iidVol = typeof(IAudioEndpointVolume).GUID;
+                if (dev.Activate(ref iidVol, 23, IntPtr.Zero, out volObj) == 0 && volObj is IAudioEndpointVolume)
+                {
+                    var vol = (IAudioEndpointVolume)volObj;
+                    vol.GetMasterVolumeLevelScalar(out level);
+                    vol.GetMute(out muted);
+                }
+
+                float peak = 0f;
+                Guid iidMeter = typeof(IAudioMeterInformation).GUID;
+                if (dev.Activate(ref iidMeter, 23, IntPtr.Zero, out meterObj) == 0 && meterObj is IAudioMeterInformation)
+                {
+                    var meter = (IAudioMeterInformation)meterObj;
+                    meter.GetPeakValue(out peak);
+                }
+
+                return new Dictionary<string, object>
+                {
+                    { "available", true },
+                    { "volume", (int)Math.Round(level * 100f) },
+                    { "muted", muted },
+                    { "peak", Math.Round(Math.Max(0.0, Math.Min(1.0, (double)peak)), 3) }
+                };
+            }
+            catch
+            {
+                return new Dictionary<string, object> { { "available", false }, { "volume", 0 }, { "muted", false }, { "peak", 0.0 } };
+            }
+            finally
+            {
+                try { if (meterObj != null) Marshal.ReleaseComObject(meterObj); } catch { }
+                try { if (volObj != null) Marshal.ReleaseComObject(volObj); } catch { }
+                try { if (dev != null) Marshal.ReleaseComObject(dev); } catch { }
+                try { if (enumerator != null) Marshal.ReleaseComObject(enumerator); } catch { }
             }
         }
 

@@ -23,9 +23,18 @@ namespace PulseApp
         private static bool _samplerStarted = false;
         private static double _cachedGpuPct = 0;
         private static bool _hasGpu = false;
+        private static Dictionary<int, double> _gpuByPid = new Dictionary<int, double>();
         private static double _cachedDiskMBps = 0;
         private static int _cachedBrightness = -1;
         private static bool _hasBrightness = false;
+        private static bool _audioAvailable = false;
+        private static int _audioVol = 0;
+        private static bool _audioMuted = false;
+        private static double _audioPeak = 0.0;
+        private static bool _cameraActive = false;
+        private static bool _micActive = false;
+        private static string _cameraApp = "";
+        private static string _micApp = "";
         private static DateTime _lastFastCpuTime = DateTime.MinValue;
         private static ulong _lastIdle = 0, _lastKernel = 0, _lastUser = 0;
         private static double _lastCpuPct = 0;
@@ -264,6 +273,10 @@ namespace PulseApp
             double diskMBps;
             int brightnessPct;
             bool hasBrightness;
+            bool audioAvail, audioMuted, camActive, micActive;
+            int audioVol;
+            double audioPeak;
+            string camApp, micApp;
             lock (_telLock)
             {
                 gpuPct = _cachedGpuPct;
@@ -271,10 +284,21 @@ namespace PulseApp
                 diskMBps = _cachedDiskMBps;
                 brightnessPct = _cachedBrightness;
                 hasBrightness = _hasBrightness;
+                audioAvail = _audioAvailable;
+                audioVol = _audioVol;
+                audioMuted = _audioMuted;
+                audioPeak = _audioPeak;
+                camActive = _cameraActive;
+                micActive = _micActive;
+                camApp = _cameraApp;
+                micApp = _micApp;
             }
 
             var emi = PollEmiSnapshot();
-            var breakdown = BuildPowerBreakdown(emi, hasPower, discharging, dischargeW, sysPowerMeterW, cpuPct, gpuPct, hasGpu, brightnessPct, hasBrightness, diskMBps, netMbps);
+            var breakdown = BuildPowerBreakdown(
+                emi, hasPower, discharging, dischargeW, sysPowerMeterW,
+                cpuPct, gpuPct, hasGpu, brightnessPct, hasBrightness, diskMBps, netMbps,
+                audioAvail, audioVol, audioMuted, audioPeak, camActive, micActive, camApp, micApp);
 
             var payload = new Dictionary<string, object>
             {
@@ -326,7 +350,8 @@ namespace PulseApp
                     try
                     {
                         bool foundGpu;
-                        double gpuPct = SampleGpuUtilization(out foundGpu);
+                        Dictionary<int, double> byPid;
+                        double gpuPct = SampleGpuUtilization(out foundGpu, out byPid);
                         double diskMBps = SampleDiskMBps();
                         int bri = -1;
                         bool hasBri = false;
@@ -341,13 +366,42 @@ namespace PulseApp
                         }
                         catch { }
 
+                        bool aAvail = false, aMuted = false;
+                        int aVol = 0;
+                        double aPeak = 0.0;
+                        try
+                        {
+                            var aDict = Controls.GetAudioTelemetry();
+                            if (aDict != null && aDict.ContainsKey("available") && (bool)aDict["available"])
+                            {
+                                aAvail = true;
+                                aVol = Convert.ToInt32(aDict["volume"]);
+                                aMuted = Convert.ToBoolean(aDict["muted"]);
+                                aPeak = Convert.ToDouble(aDict["peak"]);
+                            }
+                        }
+                        catch { }
+
+                        string cApp, mApp;
+                        bool cActive = IsCapabilityActive("webcam", out cApp);
+                        bool mActive = IsCapabilityActive("microphone", out mApp);
+
                         lock (_telLock)
                         {
                             _cachedGpuPct = gpuPct;
                             _hasGpu = foundGpu;
+                            _gpuByPid = byPid;
                             _cachedDiskMBps = diskMBps;
                             _cachedBrightness = bri;
                             _hasBrightness = hasBri;
+                            _audioAvailable = aAvail;
+                            _audioVol = aVol;
+                            _audioMuted = aMuted;
+                            _audioPeak = aPeak;
+                            _cameraActive = cActive;
+                            _micActive = mActive;
+                            _cameraApp = cApp;
+                            _micApp = mApp;
                         }
                     }
                     catch { }
@@ -386,9 +440,29 @@ namespace PulseApp
             return _lastCpuPct;
         }
 
-        private static double SampleGpuUtilization(out bool found)
+        public static Dictionary<int, double> GetGpuByPidSnapshot()
+        {
+            lock (_telLock)
+            {
+                return new Dictionary<int, double>(_gpuByPid);
+            }
+        }
+
+        public static void GetActiveCameraMicApps(out bool camActive, out string camApp, out bool micActive, out string micApp)
+        {
+            lock (_telLock)
+            {
+                camActive = _cameraActive;
+                camApp = _cameraApp;
+                micActive = _micActive;
+                micApp = _micApp;
+            }
+        }
+
+        private static double SampleGpuUtilization(out bool found, out Dictionary<int, double> byPid)
         {
             found = false;
+            byPid = new Dictionary<int, double>();
             var byEngine = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -406,6 +480,22 @@ namespace PulseApp
                         if (idx >= 0) eng = name.Substring(idx + 8);
                         if (!byEngine.ContainsKey(eng)) byEngine[eng] = 0;
                         byEngine[eng] += util;
+
+                        // Parse pid_XXXX_ from instance name
+                        if (name.StartsWith("pid_", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int u2 = name.IndexOf('_', 4);
+                            if (u2 > 4)
+                            {
+                                int pid;
+                                if (int.TryParse(name.Substring(4, u2 - 4), out pid) && pid > 0)
+                                {
+                                    double cur;
+                                    if (!byPid.TryGetValue(pid, out cur) || util > cur)
+                                        byPid[pid] = Math.Min(100.0, util);
+                                }
+                            }
+                        }
                     }
                 }
                 if (byEngine.Count > 0)
@@ -413,11 +503,67 @@ namespace PulseApp
                     double peak = byEngine.Values.Max();
                     return Math.Round(Math.Max(0, Math.Min(100, peak)), 1);
                 }
-                // Check once whether any GPU engine exists at all (idle GPU has 0 rows matching > 0)
                 found = true;
             }
             catch { found = false; }
             return 0.0;
+        }
+
+        private static bool IsCapabilityActive(string capability, out string activeApp)
+        {
+            activeApp = "";
+            try
+            {
+                string basePath = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\" + capability;
+                using (var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(basePath))
+                {
+                    if (root == null) return false;
+                    if (CheckConsentSubkeys(root, out activeApp)) return true;
+                    using (var nonPkg = root.OpenSubKey("NonPackaged"))
+                    {
+                        if (nonPkg != null && CheckConsentSubkeys(nonPkg, out activeApp)) return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool CheckConsentSubkeys(Microsoft.Win32.RegistryKey parent, out string activeApp)
+        {
+            activeApp = "";
+            foreach (var name in parent.GetSubKeyNames())
+            {
+                if (string.Equals(name, "NonPackaged", StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    using (var sub = parent.OpenSubKey(name))
+                    {
+                        if (sub == null) continue;
+                        object startObj = sub.GetValue("LastUsedTimeStart");
+                        object stopObj = sub.GetValue("LastUsedTimeStop");
+                        long start = startObj != null ? Convert.ToInt64(startObj) : 0;
+                        long stop = stopObj != null ? Convert.ToInt64(stopObj) : -1;
+                        if (start > 0 && stop == 0)
+                        {
+                            activeApp = CleanConsentAppName(name);
+                            return true;
+                        }
+                    }
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        private static string CleanConsentAppName(string raw)
+        {
+            string s = (raw ?? "").Replace('#', '\\');
+            int slash = s.LastIndexOf('\\');
+            if (slash >= 0 && slash + 1 < s.Length) s = s.Substring(slash + 1);
+            int under = s.IndexOf('_');
+            if (under > 3 && s.Contains(".")) s = s.Substring(0, under);
+            return s;
         }
 
         private static double SampleDiskMBps()
@@ -821,7 +967,15 @@ namespace PulseApp
             int brightnessPct,
             bool hasBrightness,
             double diskMBps,
-            double netMbps)
+            double netMbps,
+            bool audioAvail,
+            int audioVol,
+            bool audioMuted,
+            double audioPeak,
+            bool camActive,
+            bool micActive,
+            string camApp,
+            string micApp)
         {
             var components = new List<Dictionary<string, object>>();
             string mode;
@@ -879,8 +1033,38 @@ namespace PulseApp
                 double rawDisplay = 0.55 + 2.8 * Math.Pow(bri / 100.0, 1.4);
                 double rawDisk = 0.15 + Math.Min(3.5, Math.Max(0, diskMBps) * 0.012);
                 double rawNet = 0.20 + Math.Min(2.0, Math.Max(0, netMbps) * 0.008);
-                double rawSys = 2.20;
-                double rawSum = rawCpu + rawGpu + rawDisplay + rawDisk + rawNet + rawSys;
+
+                double rawAudio = 0.04;
+                string audioDetail = "No device";
+                if (audioAvail)
+                {
+                    if (audioMuted)
+                    {
+                        rawAudio = 0.02;
+                        audioDetail = "Muted";
+                    }
+                    else if (audioPeak >= 0.005)
+                    {
+                        double eff = (audioVol / 100.0) * Math.Min(1.0, audioPeak * 1.4);
+                        rawAudio = 0.08 + 2.2 * Math.Pow(eff, 1.3);
+                        audioDetail = "Playing · " + audioVol.ToString(CultureInfo.InvariantCulture) + "% vol";
+                    }
+                    else
+                    {
+                        rawAudio = 0.04;
+                        audioDetail = "Idle · " + audioVol.ToString(CultureInfo.InvariantCulture) + "% vol";
+                    }
+                }
+
+                double rawCam = (camActive ? 1.15 : 0.0) + (micActive ? 0.18 : 0.0);
+                if (rawCam <= 0) rawCam = 0.01;
+                string camDetail = "Idle";
+                if (camActive && micActive) camDetail = "Cam + Mic ON";
+                else if (camActive) camDetail = string.IsNullOrEmpty(camApp) ? "Camera ON" : ("Cam: " + camApp);
+                else if (micActive) camDetail = string.IsNullOrEmpty(micApp) ? "Mic ON" : ("Mic: " + micApp);
+
+                double rawSys = 2.05;
+                double rawSum = rawCpu + rawGpu + rawDisplay + rawDisk + rawNet + rawAudio + rawCam + rawSys;
 
                 if (emi.Status == "calibrating")
                 {
@@ -915,8 +1099,10 @@ namespace PulseApp
                 {
                     new { Key = "cpu", Label = "CPU", Detail = Math.Round(cpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load", W = rawCpu * scale, Color = "#38bdf8" },
                     new { Key = "display", Label = "Display", Detail = hasBrightness ? (brightnessPct.ToString(CultureInfo.InvariantCulture) + "% brightness") : "Est. brightness", W = rawDisplay * scale, Color = "#fbbf24" },
-                    new { Key = "system", Label = "RAM & System", Detail = "Memory, board & PMIC", W = rawSys * scale, Color = "#fb7185" },
+                    new { Key = "system", Label = "RAM & Board", Detail = "Memory, PMIC & fans", W = rawSys * scale, Color = "#fb7185" },
                     new { Key = "gpu", Label = "GPU", Detail = hasGpu ? (Math.Round(gpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load") : "Est. idle", W = rawGpu * scale, Color = "#818cf8" },
+                    new { Key = "audio", Label = "Speakers / Audio", Detail = audioDetail, W = rawAudio * scale, Color = "#f472b6" },
+                    new { Key = "camera", Label = "Camera & Mic", Detail = camDetail, W = rawCam * scale, Color = "#fb923c" },
                     new { Key = "disk", Label = "Storage (SSD)", Detail = diskMBps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s", W = rawDisk * scale, Color = "#34d399" },
                     new { Key = "net", Label = "Network (Wi-Fi)", Detail = netMbps.ToString("0.0", CultureInfo.InvariantCulture) + " Mbps", W = rawNet * scale, Color = "#2dd4bf" }
                 };
@@ -968,7 +1154,13 @@ namespace PulseApp
                         { "brightnessPct", brightnessPct },
                         { "hasBrightness", hasBrightness },
                         { "diskMBps", Math.Round(diskMBps, 2) },
-                        { "netMbps", Math.Round(netMbps, 2) }
+                        { "netMbps", Math.Round(netMbps, 2) },
+                        { "audioAvailable", audioAvail },
+                        { "audioVolume", audioVol },
+                        { "audioMuted", audioMuted },
+                        { "audioPeak", audioPeak },
+                        { "cameraActive", camActive },
+                        { "micActive", micActive }
                     }
                 }
             };

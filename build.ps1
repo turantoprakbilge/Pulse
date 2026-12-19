@@ -9,7 +9,10 @@ $src = @(
   (Join-Path $dir 'Ultra.cs'),
   (Join-Path $dir 'Portable.cs'),
   (Join-Path $dir 'Sensors.cs'),
-  (Join-Path $dir 'CpuControl.cs')
+  (Join-Path $dir 'CpuControl.cs'),
+  (Join-Path $dir 'PowerLab.cs'),
+  (Join-Path $dir 'SpeedTest.cs'),
+  (Join-Path $dir 'DriverHub.cs')
 )
 $out = Join-Path $dir 'Pulse.exe'
 $ico = Join-Path $dir 'pulse.ico'
@@ -42,6 +45,7 @@ if (!$speechDll) { throw 'System.Speech.dll not found in GAC' }
   /r:System.Xml.dll `
   "/r:$speechDll" `
   /r:Microsoft.VisualBasic.dll `
+  /r:Microsoft.CSharp.dll `
   $src
 
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
