@@ -1281,6 +1281,11 @@ namespace PulseApp
                 SendJson(res, 200, Sensors.GetLiveSensors());
                 return;
             }
+            if (path == "/api/power/srum" && req.HttpMethod == "GET")
+            {
+                SendJson(res, 200, Sensors.GetSrumTopApps());
+                return;
+            }
 
             SendJson(res, 404, new Dictionary<string, object> { { "error", "Unknown API route" } });
         }
@@ -1432,7 +1437,7 @@ namespace PulseApp
             catch { }
 
             var kernel = Ultra.GetKernelPerf();
-            var sensors = Sensors.GetLiveSensors();
+            var sensors = Sensors.GetLiveSensors(cpu, net[0] + net[1]);
             Ultra.RecordSample(cpu, memPct, memUsedGb, net[0], net[1], procCount, batteryPct);
 
             return new Dictionary<string, object>

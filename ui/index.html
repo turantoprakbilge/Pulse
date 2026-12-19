@@ -685,6 +685,31 @@
             </div>
           </div>
 
+          <!-- Live Component Power Breakdown (Hybrid: EMI hardware rails -> battery-anchored/model estimate) -->
+          <div class="card stack" style="gap:10px;" id="powerBreakdownCard">
+            <div class="card-head" style="margin-bottom:0;flex-wrap:wrap;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="card-title">Live Component Power Breakdown</span>
+                <span class="pill muted" id="pwrModePill">WAITING</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:12px;color:var(--text-dim);font-family:var(--mono);margin-right:4px;" id="pwrBdTotal">— W total</span>
+                <button class="btn btn-sm" id="btnEnableEmi" style="display:none;" onclick="relaunchAdminForEmi()">Enable EMI (Admin)</button>
+                <button class="btn btn-sm" id="btnSrumApps" onclick="toggleSrumPanel()">Top Apps (SRUM)</button>
+              </div>
+            </div>
+            <div id="pwrStackedBar" style="display:flex;height:10px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,0.06);gap:2px;"></div>
+            <div id="pwrComponentsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;"></div>
+            <div style="font-size:11px;color:var(--text-muted);" id="pwrBdNote">Sampling power telemetry...</div>
+            <div id="srumPanel" style="display:none;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                <span style="font-size:11.5px;font-weight:600;color:var(--text);">Top Energy Apps (Windows SRUM History)</span>
+                <button class="btn btn-sm" onclick="loadSrumApps()">Refresh</button>
+              </div>
+              <div id="srumBody" style="font-size:11.5px;color:var(--text-dim);">Click Refresh to query SRUM energy history.</div>
+            </div>
+          </div>
+
           <!-- Per-Core CPU Heatmap -->
           <div class="card">
             <div class="card-head">
@@ -1897,9 +1922,103 @@ async function pollMetrics() {
     wattHist.push(sn.watts || 0); wattHist.shift();
     tempHist.push(sn.hasTemps ? sn.maxTempC : 0); tempHist.shift();
 
+    // Hybrid Live Component Power Breakdown
+    const bd = sn.powerBreakdown || null;
+    if (bd) {
+      const mp = document.getElementById("pwrModePill");
+      if (bd.mode === "measured") {
+        mp.textContent = "MEASURED · EMI";
+        mp.className = "pill green";
+      } else if (bd.mode === "calibrating") {
+        mp.textContent = "CALIBRATING EMI";
+        mp.className = "pill amber";
+      } else if (bd.mode === "estimated_battery") {
+        mp.textContent = (bd.sourceLabel || "ESTIMATED · BATTERY").toUpperCase();
+        mp.className = "pill amber";
+      } else {
+        mp.textContent = "ESTIMATED · AC";
+        mp.className = "pill muted";
+      }
+      document.getElementById("pwrBdTotal").textContent = `${Number(bd.totalW || 0).toFixed(1)} W total`;
+      document.getElementById("pwrBdNote").textContent = bd.note || "";
+
+      const emiBtn = document.getElementById("btnEnableEmi");
+      emiBtn.style.display = (!m.isAdmin && bd.emiFound && bd.emiStatus === "access_denied") ? "inline-flex" : "none";
+
+      const comps = bd.components || [];
+      document.getElementById("pwrStackedBar").innerHTML = comps.map(c => {
+        const pct = Math.max(0, Math.min(100, Number(c.sharePct || 0)));
+        if (pct < 0.4) return "";
+        return `<div title="${esc(c.label)}: ${Number(c.watts).toFixed(2)} W (${pct.toFixed(1)}%)" style="width:${pct}%;background:${esc(c.color || "#94a3b8")};height:100%;transition:width 0.35s ease;"></div>`;
+      }).join("");
+
+      document.getElementById("pwrComponentsGrid").innerHTML = comps.map(c => {
+        const pct = Math.max(0, Math.min(100, Number(c.sharePct || 0)));
+        const col = esc(c.color || "#94a3b8");
+        const tag = c.measured ? `<span style="font-size:9.5px;color:var(--emerald);font-weight:600;margin-left:5px;">LIVE</span>` : "";
+        return `<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:9px 11px;">` +
+          `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">` +
+            `<span style="font-size:12px;font-weight:600;color:var(--text);display:flex;align-items:center;"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${col};margin-right:6px;"></i>${esc(c.label)}${tag}</span>` +
+            `<span style="font-size:12.5px;font-weight:700;font-family:var(--mono);color:${col};">${Number(c.watts || 0).toFixed(2)} W</span>` +
+          `</div>` +
+          `<div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-muted);margin:3px 0 5px;">` +
+            `<span>${esc(c.detail || "")}</span><span style="font-family:var(--mono);">${pct.toFixed(1)}%</span>` +
+          `</div>` +
+          `<div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>` +
+        `</div>`;
+      }).join("");
+    }
+
     if (activeTab === "overview") drawCharts();
   } catch {
     document.getElementById("connBanner").classList.add("show");
+  }
+}
+
+async function relaunchAdminForEmi() {
+  try {
+    const r = await api("/api/controls/elevate", { method: "POST" });
+    if (!r.ok) alert(r.message || "Could not relaunch as Administrator.");
+  } catch (e) {
+    alert("Failed to request Administrator relaunch: " + e.message);
+  }
+}
+
+function toggleSrumPanel() {
+  const panel = document.getElementById("srumPanel");
+  const open = panel.style.display === "none";
+  panel.style.display = open ? "block" : "none";
+  if (open) loadSrumApps();
+}
+
+async function loadSrumApps() {
+  const body = document.getElementById("srumBody");
+  body.textContent = "Querying Windows SRUM energy history...";
+  try {
+    const r = await api("/api/power/srum");
+    if (!r.ok) {
+      const btn = r.needsAdmin ? ` <button class="btn btn-sm" style="margin-left:8px;" onclick="relaunchAdminForEmi()">Restart as Admin</button>` : "";
+      body.innerHTML = `<span style="color:var(--amber);">${esc(r.message || "SRUM unavailable.")}</span>${btn}`;
+      return;
+    }
+    const items = r.items || [];
+    if (!items.length) {
+      body.textContent = r.message || "No SRUM energy records found.";
+      return;
+    }
+    body.innerHTML = `<div style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;">${esc(r.message || "")}</div>` +
+      `<div style="display:flex;flex-direction:column;gap:5px;">` +
+      items.map(it => {
+        const pct = Math.max(0, Math.min(100, Number(it.sharePct || 0)));
+        return `<div style="display:grid;grid-template-columns:1fr 90px 56px;gap:8px;align-items:center;">` +
+          `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);">${esc(it.app)}</span>` +
+          `<div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:${pct}%;background:var(--accent);"></div></div>` +
+          `<span style="text-align:right;font-family:var(--mono);color:var(--text-dim);">${pct.toFixed(1)}%</span>` +
+        `</div>`;
+      }).join("") +
+      `</div>`;
+  } catch (e) {
+    body.innerHTML = `<span style="color:var(--rose);">Error querying SRUM: ${esc(e.message)}</span>`;
   }
 }
 

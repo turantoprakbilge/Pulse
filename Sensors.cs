@@ -1,7 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace PulseApp
 {
@@ -11,8 +18,116 @@ namespace PulseApp
         private static DateTime _lastPoll = DateTime.MinValue;
         private static Dictionary<string, object> _cached = null;
 
+        // ---- Background non-blocking telemetry sampler (GPU, Disk, Brightness) ----
+        private static readonly object _telLock = new object();
+        private static bool _samplerStarted = false;
+        private static double _cachedGpuPct = 0;
+        private static bool _hasGpu = false;
+        private static double _cachedDiskMBps = 0;
+        private static int _cachedBrightness = -1;
+        private static bool _hasBrightness = false;
+        private static DateTime _lastFastCpuTime = DateTime.MinValue;
+        private static ulong _lastIdle = 0, _lastKernel = 0, _lastUser = 0;
+        private static double _lastCpuPct = 0;
+
+        // ---- Windows Energy Metering Interface (EMI) state ----
+        private static readonly object _emiLock = new object();
+        private static DateTime _lastEmiPoll = DateTime.MinValue;
+        private static List<EmiDeviceState> _emiDevices = null;
+        private static DateTime _lastEmiEnum = DateTime.MinValue;
+        private static EmiSnapshot _cachedEmi = new EmiSnapshot();
+
+        private class EmiChannelInfo
+        {
+            public int Unit;
+            public string Name;
+            public bool HasPrev;
+            public ulong PrevEnergy;
+            public ulong PrevTime;
+            public double LastWatts;
+            public bool HasWatts;
+        }
+
+        private class EmiDeviceState
+        {
+            public string Path;
+            public string ShortName;
+            public string HardwareLabel;
+            public int Version;
+            public List<EmiChannelInfo> Channels = new List<EmiChannelInfo>();
+            public bool AccessDenied;
+            public string Error;
+        }
+
+        private class EmiRailReading
+        {
+            public string Name;
+            public string Category;
+            public string Color;
+            public double Watts;
+        }
+
+        private class EmiSnapshot
+        {
+            public bool Found;
+            public string Status = "unavailable"; // ok | calibrating | access_denied | no_data | unavailable
+            public int DeviceCount;
+            public string Detail = "No EMI device registered.";
+            public List<EmiRailReading> Rails = new List<EmiRailReading>();
+        }
+
+        // ---- Win32 SetupAPI / EMI P/Invoke ----
+        private static readonly Guid GUID_DEVINTERFACE_EMI = new Guid("45BD8344-7ED6-49CF-A440-C276C933B053");
+        private const uint DIGCF_PRESENT = 0x00000002;
+        private const uint DIGCF_DEVICEINTERFACE = 0x00000010;
+        private const uint GENERIC_READ = 0x80000000;
+        private const uint FILE_SHARE_READ = 0x00000001;
+        private const uint FILE_SHARE_WRITE = 0x00000002;
+        private const uint OPEN_EXISTING = 3;
+        private const int ERROR_ACCESS_DENIED = 5;
+
+        // CTL_CODE(FILE_DEVICE_UNKNOWN=0x22, fn, METHOD_BUFFERED=0, FILE_READ_ACCESS=1)
+        private const uint IOCTL_EMI_GET_VERSION = 0x00224000u;
+        private const uint IOCTL_EMI_GET_METADATA_SIZE = 0x00224004u;
+        private const uint IOCTL_EMI_GET_METADATA = 0x00224008u;
+        private const uint IOCTL_EMI_GET_MEASUREMENT = 0x0022400Cu;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SP_DEVICE_INTERFACE_DATA
+        {
+            public uint cbSize;
+            public Guid InterfaceClassGuid;
+            public uint Flags;
+            public IntPtr Reserved;
+        }
+
+        [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr SetupDiGetClassDevs(ref Guid classGuid, string enumerator, IntPtr hwndParent, uint flags);
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern bool SetupDiEnumDeviceInterfaces(IntPtr deviceInfoSet, IntPtr deviceInfoData, ref Guid interfaceClassGuid, uint memberIndex, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData);
+
+        [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr deviceInfoSet, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData, IntPtr deviceInterfaceDetailData, uint deviceInterfaceDetailDataSize, out uint requiredSize, IntPtr deviceInfoData);
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern SafeFileHandle CreateFile(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool DeviceIoControl(SafeFileHandle hDevice, uint ioControlCode, IntPtr inBuffer, uint inBufferSize, byte[] outBuffer, uint outBufferSize, out uint bytesReturned, IntPtr overlapped);
+
         public static Dictionary<string, object> GetLiveSensors()
         {
+            return GetLiveSensors(-1.0, 0.0);
+        }
+
+        public static Dictionary<string, object> GetLiveSensors(double cpuPctHint, double netTotalBps)
+        {
+            EnsureBackgroundSampler();
+
             lock (_lock)
             {
                 if (_cached != null && (DateTime.UtcNow - _lastPoll).TotalMilliseconds < 1100)
@@ -126,7 +241,7 @@ namespace PulseApp
             }
             catch { }
 
-            // 4. Optional PowerMeter / Energy Meter (rare, desktop/laptop OEMs)
+            // 4. Optional PowerMeter counter (rare, desktop/laptop OEMs)
             double sysPowerMeterW = -1;
             try
             {
@@ -140,6 +255,26 @@ namespace PulseApp
                 }
             }
             catch { }
+
+            // 5. Hybrid live component power breakdown (EMI hardware rails -> battery-anchored/model estimate fallback)
+            double cpuPct = cpuPctHint >= 0 ? Math.Max(0, Math.Min(100, cpuPctHint)) : SampleFastCpuPercent();
+            double netMbps = netTotalBps > 0 ? (netTotalBps * 8.0) / 1000000.0 : 0.0;
+            double gpuPct;
+            bool hasGpu;
+            double diskMBps;
+            int brightnessPct;
+            bool hasBrightness;
+            lock (_telLock)
+            {
+                gpuPct = _cachedGpuPct;
+                hasGpu = _hasGpu;
+                diskMBps = _cachedDiskMBps;
+                brightnessPct = _cachedBrightness;
+                hasBrightness = _hasBrightness;
+            }
+
+            var emi = PollEmiSnapshot();
+            var breakdown = BuildPowerBreakdown(emi, hasPower, discharging, dischargeW, sysPowerMeterW, cpuPct, gpuPct, hasGpu, brightnessPct, hasBrightness, diskMBps, netMbps);
 
             var payload = new Dictionary<string, object>
             {
@@ -163,7 +298,8 @@ namespace PulseApp
                 { "throttledZones", throttledZones },
                 { "zoneCount", zones.Count },
                 { "zones", zones.Take(20).ToList() },
-                { "ssdTemps", ssdTemps }
+                { "ssdTemps", ssdTemps },
+                { "powerBreakdown", breakdown }
             };
 
             lock (_lock)
@@ -172,6 +308,892 @@ namespace PulseApp
                 _lastPoll = DateTime.UtcNow;
             }
             return payload;
+        }
+
+        // ---- Background telemetry sampler (avoids slow WMI GPU/Disk calls on /api/metrics) ----
+        private static void EnsureBackgroundSampler()
+        {
+            lock (_telLock)
+            {
+                if (_samplerStarted) return;
+                _samplerStarted = true;
+            }
+
+            var t = new Thread(() =>
+            {
+                while (true)
+                {
+                    try
+                    {
+                        bool foundGpu;
+                        double gpuPct = SampleGpuUtilization(out foundGpu);
+                        double diskMBps = SampleDiskMBps();
+                        int bri = -1;
+                        bool hasBri = false;
+                        try
+                        {
+                            var bDict = Controls.GetBrightness();
+                            if (bDict != null && bDict.ContainsKey("available") && (bool)bDict["available"])
+                            {
+                                hasBri = true;
+                                bri = Convert.ToInt32(bDict["brightness"]);
+                            }
+                        }
+                        catch { }
+
+                        lock (_telLock)
+                        {
+                            _cachedGpuPct = gpuPct;
+                            _hasGpu = foundGpu;
+                            _cachedDiskMBps = diskMBps;
+                            _cachedBrightness = bri;
+                            _hasBrightness = hasBri;
+                        }
+                    }
+                    catch { }
+
+                    Thread.Sleep(2200);
+                }
+            });
+            t.IsBackground = true;
+            t.Name = "PulseTelemetrySampler";
+            t.Start();
+        }
+
+        private static double SampleFastCpuPercent()
+        {
+            try
+            {
+                Native.FILETIME idle, kernel, user;
+                if (!Native.GetSystemTimes(out idle, out kernel, out user)) return _lastCpuPct;
+                ulong i = idle.ToUInt64(), k = kernel.ToUInt64(), u = user.ToUInt64();
+                DateTime now = DateTime.UtcNow;
+                if (_lastFastCpuTime != DateTime.MinValue && (now - _lastFastCpuTime).TotalMilliseconds >= 200)
+                {
+                    ulong di = i >= _lastIdle ? i - _lastIdle : 0;
+                    ulong dk = k >= _lastKernel ? k - _lastKernel : 0;
+                    ulong du = u >= _lastUser ? u - _lastUser : 0;
+                    ulong total = dk + du;
+                    if (total > 0)
+                    {
+                        double busy = total > di ? (double)(total - di) : 0.0;
+                        _lastCpuPct = Math.Round(Math.Max(0, Math.Min(100, (busy / total) * 100.0)), 1);
+                    }
+                }
+                _lastIdle = i; _lastKernel = k; _lastUser = u; _lastFastCpuTime = now;
+            }
+            catch { }
+            return _lastCpuPct;
+        }
+
+        private static double SampleGpuUtilization(out bool found)
+        {
+            found = false;
+            var byEngine = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using (var s = new ManagementObjectSearcher("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE UtilizationPercentage > 0"))
+                {
+                    foreach (ManagementObject o in s.Get())
+                    {
+                        found = true;
+                        string name = (o["Name"] ?? "").ToString();
+                        double util = o["UtilizationPercentage"] != null ? Convert.ToDouble(o["UtilizationPercentage"]) : 0;
+                        if (util <= 0) continue;
+
+                        string eng = "other";
+                        int idx = name.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
+                        if (idx >= 0) eng = name.Substring(idx + 8);
+                        if (!byEngine.ContainsKey(eng)) byEngine[eng] = 0;
+                        byEngine[eng] += util;
+                    }
+                }
+                if (byEngine.Count > 0)
+                {
+                    double peak = byEngine.Values.Max();
+                    return Math.Round(Math.Max(0, Math.Min(100, peak)), 1);
+                }
+                // Check once whether any GPU engine exists at all (idle GPU has 0 rows matching > 0)
+                found = true;
+            }
+            catch { found = false; }
+            return 0.0;
+        }
+
+        private static double SampleDiskMBps()
+        {
+            try
+            {
+                using (var s = new ManagementObjectSearcher("SELECT DiskBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk WHERE Name='_Total'"))
+                {
+                    foreach (ManagementObject o in s.Get())
+                    {
+                        double bps = o["DiskBytesPersec"] != null ? Convert.ToDouble(o["DiskBytesPersec"]) : 0;
+                        return Math.Round(Math.Max(0, bps / (1024.0 * 1024.0)), 2);
+                    }
+                }
+            }
+            catch { }
+            return 0.0;
+        }
+
+        // ---- Windows EMI (Energy Metering Interface) reader ----
+        private static EmiSnapshot PollEmiSnapshot()
+        {
+            lock (_emiLock)
+            {
+                if ((DateTime.UtcNow - _lastEmiPoll).TotalMilliseconds < 1100)
+                    return _cachedEmi;
+                _lastEmiPoll = DateTime.UtcNow;
+
+                if (_emiDevices == null || (DateTime.UtcNow - _lastEmiEnum).TotalSeconds > 60)
+                {
+                    _emiDevices = EnumerateEmiDevices();
+                    _lastEmiEnum = DateTime.UtcNow;
+                }
+
+                var snap = new EmiSnapshot();
+                snap.Found = _emiDevices.Count > 0;
+                snap.DeviceCount = _emiDevices.Count;
+
+                if (_emiDevices.Count == 0)
+                {
+                    snap.Status = "unavailable";
+                    snap.Detail = "No Windows EMI energy meter device exposed on this system.";
+                    _cachedEmi = snap;
+                    return snap;
+                }
+
+                bool anyAccessDenied = false;
+                bool anyCalibrating = false;
+                var details = new List<string>();
+                var rails = new List<EmiRailReading>();
+
+                foreach (var dev in _emiDevices)
+                {
+                    PollSingleEmiDevice(dev);
+
+                    if (dev.AccessDenied)
+                    {
+                        anyAccessDenied = true;
+                        details.Add(dev.ShortName + " (access denied — requires Admin)");
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(dev.Error))
+                    {
+                        details.Add(dev.ShortName + " (" + dev.Error + ")");
+                        continue;
+                    }
+
+                    if (!string.IsNullOrEmpty(dev.HardwareLabel))
+                        details.Add(dev.HardwareLabel);
+                    else
+                        details.Add(dev.ShortName);
+
+                    foreach (var ch in dev.Channels)
+                    {
+                        if (ch.HasWatts)
+                        {
+                            string cat = CategorizeRail(ch.Name);
+                            rails.Add(new EmiRailReading
+                            {
+                                Name = ch.Name,
+                                Category = cat,
+                                Color = ColorForCategory(cat),
+                                Watts = Math.Round(ch.LastWatts, 2)
+                            });
+                        }
+                        else if (ch.HasPrev)
+                        {
+                            anyCalibrating = true;
+                        }
+                    }
+                }
+
+                snap.Rails = rails.OrderByDescending(r => r.Watts).ToList();
+                snap.Detail = string.Join(" · ", details.Distinct().ToArray());
+
+                if (rails.Count > 0)
+                    snap.Status = "ok";
+                else if (anyCalibrating)
+                    snap.Status = "calibrating";
+                else if (anyAccessDenied)
+                    snap.Status = "access_denied";
+                else
+                    snap.Status = "no_data";
+
+                _cachedEmi = snap;
+                return snap;
+            }
+        }
+
+        private static List<EmiDeviceState> EnumerateEmiDevices()
+        {
+            var list = new List<EmiDeviceState>();
+            Guid guid = GUID_DEVINTERFACE_EMI;
+            IntPtr set = SetupDiGetClassDevs(ref guid, null, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+            if (set == IntPtr.Zero || set == new IntPtr(-1))
+                return list;
+
+            try
+            {
+                uint index = 0;
+                while (index < 64)
+                {
+                    var ifData = new SP_DEVICE_INTERFACE_DATA();
+                    ifData.cbSize = (uint)Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA));
+                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref guid, index, ref ifData))
+                        break;
+
+                    uint reqSize = 0;
+                    SetupDiGetDeviceInterfaceDetail(set, ref ifData, IntPtr.Zero, 0, out reqSize, IntPtr.Zero);
+                    if (reqSize > 8 && reqSize < 4096)
+                    {
+                        IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
+                        try
+                        {
+                            // SP_DEVICE_INTERFACE_DETAIL_DATA cbSize is 8 on 64-bit, 6 on 32-bit (Unicode)
+                            Marshal.WriteInt32(detailBuf, IntPtr.Size == 8 ? 8 : 6);
+                            if (SetupDiGetDeviceInterfaceDetail(set, ref ifData, detailBuf, reqSize, out reqSize, IntPtr.Zero))
+                            {
+                                string path = Marshal.PtrToStringUni(new IntPtr(detailBuf.ToInt64() + 4));
+                                if (!string.IsNullOrEmpty(path))
+                                {
+                                    list.Add(new EmiDeviceState
+                                    {
+                                        Path = path,
+                                        ShortName = ShortenDevicePath(path)
+                                    });
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            Marshal.FreeHGlobal(detailBuf);
+                        }
+                    }
+                    index++;
+                }
+            }
+            catch { }
+            finally
+            {
+                SetupDiDestroyDeviceInfoList(set);
+            }
+
+            return list;
+        }
+
+        private static string ShortenDevicePath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "EMI";
+            string s = path;
+            if (s.StartsWith(@"\\?\")) s = s.Substring(4);
+            int hash = s.IndexOf("#{", StringComparison.Ordinal);
+            if (hash > 0) s = s.Substring(0, hash);
+            string[] parts = s.Split('#');
+            if (parts.Length >= 2) return parts[1];
+            return s;
+        }
+
+        private static void PollSingleEmiDevice(EmiDeviceState dev)
+        {
+            dev.AccessDenied = false;
+            dev.Error = null;
+
+            try
+            {
+                using (SafeFileHandle h = CreateFile(dev.Path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
+                {
+                    if (h.IsInvalid)
+                    {
+                        int err = Marshal.GetLastWin32Error();
+                        if (err == ERROR_ACCESS_DENIED) dev.AccessDenied = true;
+                        else dev.Error = "open err " + err;
+                        return;
+                    }
+
+                    uint ret = 0;
+                    if (dev.Version == 0)
+                    {
+                        byte[] verBuf = new byte[4];
+                        if (!DeviceIoControl(h, IOCTL_EMI_GET_VERSION, IntPtr.Zero, 0, verBuf, (uint)verBuf.Length, out ret, IntPtr.Zero))
+                        {
+                            int err = Marshal.GetLastWin32Error();
+                            if (err == ERROR_ACCESS_DENIED) dev.AccessDenied = true;
+                            else dev.Error = "version err " + err;
+                            return;
+                        }
+
+                        ushort ver = BitConverter.ToUInt16(verBuf, 0);
+                        if (ver != 1 && ver != 2)
+                        {
+                            dev.Error = "unsupported EMI v" + ver;
+                            return;
+                        }
+
+                        byte[] szBuf = new byte[4];
+                        if (!DeviceIoControl(h, IOCTL_EMI_GET_METADATA_SIZE, IntPtr.Zero, 0, szBuf, (uint)szBuf.Length, out ret, IntPtr.Zero))
+                        {
+                            dev.Error = "meta size err " + Marshal.GetLastWin32Error();
+                            return;
+                        }
+                        uint metaSize = BitConverter.ToUInt32(szBuf, 0);
+                        if (metaSize == 0 || metaSize > 1024 * 1024)
+                        {
+                            dev.Error = "invalid metadata size";
+                            return;
+                        }
+
+                        byte[] meta = new byte[metaSize];
+                        if (!DeviceIoControl(h, IOCTL_EMI_GET_METADATA, IntPtr.Zero, 0, meta, metaSize, out ret, IntPtr.Zero))
+                        {
+                            dev.Error = "meta err " + Marshal.GetLastWin32Error();
+                            return;
+                        }
+
+                        if (ver == 2) ParseEmiMetadataV2(dev, meta, (int)ret);
+                        else ParseEmiMetadataV1(dev, meta, (int)ret);
+                        dev.Version = ver;
+                    }
+
+                    if (dev.Channels.Count == 0)
+                    {
+                        dev.Error = "no channels";
+                        return;
+                    }
+
+                    int measBytes = dev.Channels.Count * 16;
+                    byte[] meas = new byte[measBytes];
+                    if (!DeviceIoControl(h, IOCTL_EMI_GET_MEASUREMENT, IntPtr.Zero, 0, meas, (uint)meas.Length, out ret, IntPtr.Zero))
+                    {
+                        dev.Error = "meas err " + Marshal.GetLastWin32Error();
+                        return;
+                    }
+
+                    int available = (int)(ret / 16);
+                    int count = Math.Min(dev.Channels.Count, available);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var ch = dev.Channels[i];
+                        ulong energy = BitConverter.ToUInt64(meas, i * 16);
+                        ulong time100ns = BitConverter.ToUInt64(meas, i * 16 + 8);
+
+                        if (ch.HasPrev && time100ns > ch.PrevTime && energy >= ch.PrevEnergy)
+                        {
+                            double dt100ns = (double)(time100ns - ch.PrevTime);
+                            double dEnergy = (double)(energy - ch.PrevEnergy);
+                            // MeasurementUnit 0 = picowatt-hours (pWh); time is 100-ns ticks
+                            // W = (dEnergy_pWh / 1e12) / (dt100ns / 3.6e10) = dEnergy_pWh * 0.036 / dt100ns
+                            if (ch.Unit == 0 && dt100ns >= 100000.0)
+                            {
+                                double w = (dEnergy * 0.036) / dt100ns;
+                                if (!double.IsNaN(w) && !double.IsInfinity(w) && w >= 0.0 && w <= 500.0)
+                                {
+                                    ch.LastWatts = w;
+                                    ch.HasWatts = true;
+                                }
+                            }
+                        }
+
+                        ch.PrevEnergy = energy;
+                        ch.PrevTime = time100ns;
+                        ch.HasPrev = true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                dev.Error = ex.Message;
+            }
+        }
+
+        private static void ParseEmiMetadataV1(EmiDeviceState dev, byte[] meta, int len)
+        {
+            if (len < 72) return;
+            int unit = BitConverter.ToInt32(meta, 0);
+            string oem = ReadFixedUnicode(meta, 4, 32);
+            string model = ReadFixedUnicode(meta, 36, 32);
+            int nameOffset = len > 72 ? 70 : 68;
+            int nameLen = Math.Max(0, len - nameOffset);
+            string chName = nameLen >= 2 ? Encoding.Unicode.GetString(meta, nameOffset, nameLen).TrimEnd('\0') : "System Power";
+            if (string.IsNullOrEmpty(chName)) chName = "System Power";
+
+            dev.HardwareLabel = (oem + " " + model).Trim();
+            dev.Channels.Clear();
+            dev.Channels.Add(new EmiChannelInfo { Unit = unit, Name = chName });
+        }
+
+        private static void ParseEmiMetadataV2(EmiDeviceState dev, byte[] meta, int len)
+        {
+            if (len < 68) return;
+            string oem = ReadFixedUnicode(meta, 0, 32);
+            string model = ReadFixedUnicode(meta, 32, 32);
+            ushort chCount = BitConverter.ToUInt16(meta, 66);
+            dev.HardwareLabel = (oem + " " + model).Trim();
+            dev.Channels.Clear();
+
+            int pos = 68;
+            int maxCh = Math.Min((int)chCount, 128);
+            for (int i = 0; i < maxCh; i++)
+            {
+                if (pos + 6 > len) break;
+                int unit = BitConverter.ToInt32(meta, pos);
+                ushort nameBytes = BitConverter.ToUInt16(meta, pos + 4);
+                if (nameBytes == 0 || nameBytes > 512 || pos + 6 + nameBytes > len)
+                    break;
+
+                string name = Encoding.Unicode.GetString(meta, pos + 6, nameBytes).TrimEnd('\0').Trim();
+                if (string.IsNullOrEmpty(name)) name = "Rail #" + (i + 1);
+                dev.Channels.Add(new EmiChannelInfo { Unit = unit, Name = name });
+
+                int unaligned = pos + 6 + nameBytes;
+                int aligned = (unaligned + 3) & ~3;
+                // Handle both packed and 4-byte aligned EMI_CHANNEL_V2 offsets safely
+                if (i + 1 < maxCh)
+                {
+                    if (unaligned != aligned && aligned + 6 <= len && IsPlausibleChannelHeader(meta, aligned, len) && !IsPlausibleChannelHeader(meta, unaligned, len))
+                        pos = aligned;
+                    else
+                        pos = unaligned;
+                }
+                else
+                {
+                    pos = unaligned;
+                }
+            }
+        }
+
+        private static bool IsPlausibleChannelHeader(byte[] meta, int pos, int len)
+        {
+            if (pos + 6 > len) return false;
+            int unit = BitConverter.ToInt32(meta, pos);
+            ushort nameBytes = BitConverter.ToUInt16(meta, pos + 4);
+            return unit == 0 && nameBytes >= 2 && nameBytes <= 512 && (nameBytes % 2 == 0) && (pos + 6 + nameBytes <= len);
+        }
+
+        private static string ReadFixedUnicode(byte[] buf, int offset, int byteCount)
+        {
+            if (offset + byteCount > buf.Length) return "";
+            string s = Encoding.Unicode.GetString(buf, offset, byteCount);
+            int nullIdx = s.IndexOf('\0');
+            if (nullIdx >= 0) s = s.Substring(0, nullIdx);
+            return s.Trim();
+        }
+
+        private static string CategorizeRail(string name)
+        {
+            string n = (name ?? "").ToLowerInvariant();
+            if (n.Contains("cpu") || n.Contains("core") || n.Contains("pkg") || n.Contains("package") || n.Contains("pp0") || n.Contains("oryon") || n.Contains("cluster")) return "cpu";
+            if (n.Contains("gpu") || n.Contains("gfx") || n.Contains("adreno") || n.Contains("pp1") || n.Contains("graphics")) return "gpu";
+            if (n.Contains("npu") || n.Contains("dsp") || n.Contains("cdsp") || n.Contains("neural") || n.Contains("ai")) return "npu";
+            if (n.Contains("dram") || n.Contains("ram") || n.Contains("mem") || n.Contains("ddr")) return "ram";
+            if (n.Contains("disp") || n.Contains("panel") || n.Contains("lcd") || n.Contains("oled") || n.Contains("backlight") || n.Contains("screen")) return "display";
+            if (n.Contains("ssd") || n.Contains("nvme") || n.Contains("stor") || n.Contains("disk")) return "disk";
+            if (n.Contains("wifi") || n.Contains("wlan") || n.Contains("net") || n.Contains("modem") || n.Contains("bt")) return "net";
+            if (n.Contains("soc") || n.Contains("sys") || n.Contains("total") || n.Contains("psys") || n.Contains("platform")) return "system";
+            return "other";
+        }
+
+        private static string ColorForCategory(string cat)
+        {
+            if (cat == "cpu") return "#38bdf8";
+            if (cat == "gpu") return "#818cf8";
+            if (cat == "npu") return "#c084fc";
+            if (cat == "display") return "#fbbf24";
+            if (cat == "disk") return "#34d399";
+            if (cat == "net") return "#2dd4bf";
+            if (cat == "ram") return "#60a5fa";
+            if (cat == "system") return "#fb7185";
+            return "#94a3b8";
+        }
+
+        // ---- Build Hybrid Breakdown Payload ----
+        private static Dictionary<string, object> BuildPowerBreakdown(
+            EmiSnapshot emi,
+            bool hasPower,
+            bool discharging,
+            double dischargeW,
+            double sysPowerMeterW,
+            double cpuPct,
+            double gpuPct,
+            bool hasGpu,
+            int brightnessPct,
+            bool hasBrightness,
+            double diskMBps,
+            double netMbps)
+        {
+            var components = new List<Dictionary<string, object>>();
+            string mode;
+            string sourceLabel;
+            string note;
+            double totalW;
+            bool anchored = false;
+
+            if (emi.Status == "ok" && emi.Rails.Count > 0)
+            {
+                mode = "measured";
+                sourceLabel = "EMI Hardware Rails";
+                double emiSum = emi.Rails.Sum(r => r.Watts);
+                double anchorTotal = (hasPower && discharging && dischargeW > 0.3) ? dischargeW : (sysPowerMeterW > 0 ? sysPowerMeterW : emiSum);
+                totalW = Math.Max(emiSum, anchorTotal);
+                anchored = totalW > 0;
+
+                foreach (var r in emi.Rails.Take(12))
+                {
+                    double pct = totalW > 0 ? Math.Round((r.Watts / totalW) * 100.0, 1) : 0;
+                    components.Add(new Dictionary<string, object>
+                    {
+                        { "key", r.Category },
+                        { "label", r.Name },
+                        { "detail", "Measured EMI rail" },
+                        { "watts", Math.Round(r.Watts, 2) },
+                        { "sharePct", pct },
+                        { "color", r.Color },
+                        { "measured", true }
+                    });
+                }
+
+                double remainder = totalW - emiSum;
+                if (remainder > 0.25 && hasPower && discharging && dischargeW > 0.3)
+                {
+                    components.Add(new Dictionary<string, object>
+                    {
+                        { "key", "other" },
+                        { "label", "Other / Unmetered" },
+                        { "detail", "Display, board & losses" },
+                        { "watts", Math.Round(remainder, 2) },
+                        { "sharePct", Math.Round((remainder / totalW) * 100.0, 1) },
+                        { "color", "#94a3b8" },
+                        { "measured", false }
+                    });
+                }
+
+                note = "Live hardware energy counters from Windows EMI (" + emi.Detail + ").";
+            }
+            else
+            {
+                double bri = hasBrightness ? Math.Max(0, Math.Min(100, brightnessPct)) : 55.0;
+                double rawCpu = 0.6 + 18.0 * Math.Pow(Math.Max(0, cpuPct) / 100.0, 1.3);
+                double rawGpu = 0.15 + 10.0 * Math.Pow(Math.Max(0, gpuPct) / 100.0, 1.25);
+                double rawDisplay = 0.55 + 2.8 * Math.Pow(bri / 100.0, 1.4);
+                double rawDisk = 0.15 + Math.Min(3.5, Math.Max(0, diskMBps) * 0.012);
+                double rawNet = 0.20 + Math.Min(2.0, Math.Max(0, netMbps) * 0.008);
+                double rawSys = 2.20;
+                double rawSum = rawCpu + rawGpu + rawDisplay + rawDisk + rawNet + rawSys;
+
+                if (emi.Status == "calibrating")
+                {
+                    mode = "calibrating";
+                    sourceLabel = "Calibrating EMI";
+                }
+                else if (hasPower && discharging && dischargeW > 0.3)
+                {
+                    mode = "estimated_battery";
+                    sourceLabel = "Estimated · Battery";
+                    anchored = true;
+                }
+                else if (sysPowerMeterW > 0.3)
+                {
+                    mode = "estimated_battery";
+                    sourceLabel = "Estimated · Meter";
+                    anchored = true;
+                }
+                else
+                {
+                    mode = "estimated_ac";
+                    sourceLabel = "Estimated · AC";
+                }
+
+                double targetTotal = (hasPower && discharging && dischargeW > 0.3)
+                    ? dischargeW
+                    : (sysPowerMeterW > 0.3 ? sysPowerMeterW : rawSum);
+                double scale = rawSum > 0 ? (targetTotal / rawSum) : 1.0;
+                totalW = targetTotal;
+
+                var items = new[]
+                {
+                    new { Key = "cpu", Label = "CPU", Detail = Math.Round(cpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load", W = rawCpu * scale, Color = "#38bdf8" },
+                    new { Key = "display", Label = "Display", Detail = hasBrightness ? (brightnessPct.ToString(CultureInfo.InvariantCulture) + "% brightness") : "Est. brightness", W = rawDisplay * scale, Color = "#fbbf24" },
+                    new { Key = "system", Label = "RAM & System", Detail = "Memory, board & PMIC", W = rawSys * scale, Color = "#fb7185" },
+                    new { Key = "gpu", Label = "GPU", Detail = hasGpu ? (Math.Round(gpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load") : "Est. idle", W = rawGpu * scale, Color = "#818cf8" },
+                    new { Key = "disk", Label = "Storage (SSD)", Detail = diskMBps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s", W = rawDisk * scale, Color = "#34d399" },
+                    new { Key = "net", Label = "Network (Wi-Fi)", Detail = netMbps.ToString("0.0", CultureInfo.InvariantCulture) + " Mbps", W = rawNet * scale, Color = "#2dd4bf" }
+                };
+
+                foreach (var it in items.OrderByDescending(x => x.W))
+                {
+                    components.Add(new Dictionary<string, object>
+                    {
+                        { "key", it.Key },
+                        { "label", it.Label },
+                        { "detail", it.Detail },
+                        { "watts", Math.Round(it.W, 2) },
+                        { "sharePct", totalW > 0 ? Math.Round((it.W / totalW) * 100.0, 1) : 0 },
+                        { "color", it.Color },
+                        { "measured", false }
+                    });
+                }
+
+                if (emi.Status == "calibrating")
+                    note = "EMI device opened — collecting baseline sample for live hardware rail deltas.";
+                else if (emi.Status == "access_denied" && anchored)
+                    note = "Anchored to real battery discharge (" + totalW.ToFixed1() + " W). EMI device detected (" + emi.Detail + ") — try Admin mode to unlock hardware rails.";
+                else if (emi.Status == "access_denied")
+                    note = "Plugged in (no live battery discharge total). Showing model estimate; EMI device detected (" + emi.Detail + ") — try Admin mode for hardware rails.";
+                else if (anchored)
+                    note = "Estimated split anchored to live battery discharge (" + totalW.ToFixed1() + " W). No accessible EMI rail sensor on this device.";
+                else
+                    note = "Model estimate only (plugged in — Windows BatteryStatus reports 0 W discharge on AC).";
+            }
+
+            return new Dictionary<string, object>
+            {
+                { "mode", mode },
+                { "sourceLabel", sourceLabel },
+                { "note", note },
+                { "totalW", Math.Round(totalW, 2) },
+                { "anchored", anchored },
+                { "emiFound", emi.Found },
+                { "emiStatus", emi.Status },
+                { "emiDeviceCount", emi.DeviceCount },
+                { "emiDetail", emi.Detail },
+                { "components", components },
+                {
+                    "telemetry", new Dictionary<string, object>
+                    {
+                        { "cpuPct", Math.Round(cpuPct, 1) },
+                        { "gpuPct", Math.Round(gpuPct, 1) },
+                        { "hasGpu", hasGpu },
+                        { "brightnessPct", brightnessPct },
+                        { "hasBrightness", hasBrightness },
+                        { "diskMBps", Math.Round(diskMBps, 2) },
+                        { "netMbps", Math.Round(netMbps, 2) }
+                    }
+                }
+            };
+        }
+
+        private static string ToFixed1(this double v)
+        {
+            return v.ToString("0.0", CultureInfo.InvariantCulture);
+        }
+
+        // ---- On-demand SRUM historical per-app energy breakdown (powercfg /srumutil) ----
+        public static Dictionary<string, object> GetSrumTopApps()
+        {
+            if (!Controls.IsElevated())
+            {
+                return new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "needsAdmin", true },
+                    { "message", "Windows SRUM per-app energy history requires Administrator privileges." },
+                    { "items", new List<Dictionary<string, object>>() }
+                };
+            }
+
+            string tmpCsv = Path.Combine(Path.GetTempPath(), "pulse-srum-" + Guid.NewGuid().ToString("N") + ".csv");
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powercfg.exe",
+                    Arguments = "/srumutil /output \"" + tmpCsv + "\" /csv",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                using (var p = Process.Start(psi))
+                {
+                    if (!p.WaitForExit(20000))
+                    {
+                        try { p.Kill(); } catch { }
+                        return new Dictionary<string, object>
+                        {
+                            { "ok", false },
+                            { "needsAdmin", false },
+                            { "message", "SRUM query timed out." },
+                            { "items", new List<Dictionary<string, object>>() }
+                        };
+                    }
+                }
+
+                if (!File.Exists(tmpCsv))
+                {
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", false },
+                        { "needsAdmin", false },
+                        { "message", "powercfg /srumutil did not generate data." },
+                        { "items", new List<Dictionary<string, object>>() }
+                    };
+                }
+
+                var lines = File.ReadAllLines(tmpCsv, Encoding.UTF8);
+                if (lines.Length < 2)
+                {
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "needsAdmin", false },
+                        { "message", "No SRUM energy records available yet." },
+                        { "items", new List<Dictionary<string, object>>() }
+                    };
+                }
+
+                var headers = SplitCsvLine(lines[0]).Select(h => h.Trim()).ToList();
+                int iApp = FindHeader(headers, "AppId", "Application");
+                int iTotal = FindHeader(headers, "TotalEnergyConsumption");
+                int iCpu = FindHeader(headers, "CPUEnergyConsumption");
+                int iNet = FindHeader(headers, "NetworkEnergyConsumption");
+                int iDisp = FindHeader(headers, "DisplayEnergyConsumption");
+                int iDisk = FindHeader(headers, "DiskEnergyConsumption");
+
+                if (iApp < 0 || iTotal < 0)
+                {
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", false },
+                        { "needsAdmin", false },
+                        { "message", "Unexpected SRUM CSV column format." },
+                        { "items", new List<Dictionary<string, object>>() }
+                    };
+                }
+
+                var agg = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+                for (int r = 1; r < lines.Length; r++)
+                {
+                    if (string.IsNullOrWhiteSpace(lines[r])) continue;
+                    var cols = SplitCsvLine(lines[r]);
+                    if (cols.Count <= Math.Max(iApp, iTotal)) continue;
+
+                    string rawApp = cols[iApp].Trim();
+                    if (string.IsNullOrEmpty(rawApp)) continue;
+                    string appName = CleanSrumAppName(rawApp);
+                    if (string.IsNullOrEmpty(appName)) continue;
+
+                    double tot = ParseDoubleSafe(cols, iTotal);
+                    if (tot <= 0) continue;
+                    double cpu = ParseDoubleSafe(cols, iCpu);
+                    double net = ParseDoubleSafe(cols, iNet);
+                    double disp = ParseDoubleSafe(cols, iDisp);
+                    double disk = ParseDoubleSafe(cols, iDisk);
+
+                    double[] bucket;
+                    if (!agg.TryGetValue(appName, out bucket))
+                    {
+                        bucket = new double[5];
+                        agg[appName] = bucket;
+                    }
+                    bucket[0] += tot;
+                    bucket[1] += cpu;
+                    bucket[2] += disp;
+                    bucket[3] += net;
+                    bucket[4] += disk;
+                }
+
+                double grandTotal = agg.Values.Sum(b => b[0]);
+                var items = agg
+                    .OrderByDescending(kv => kv.Value[0])
+                    .Take(10)
+                    .Select(kv => new Dictionary<string, object>
+                    {
+                        { "app", kv.Key },
+                        { "total", Math.Round(kv.Value[0], 0) },
+                        { "sharePct", grandTotal > 0 ? Math.Round((kv.Value[0] / grandTotal) * 100.0, 1) : 0 },
+                        { "cpu", Math.Round(kv.Value[1], 0) },
+                        { "display", Math.Round(kv.Value[2], 0) },
+                        { "network", Math.Round(kv.Value[3], 0) },
+                        { "disk", Math.Round(kv.Value[4], 0) }
+                    })
+                    .ToList();
+
+                return new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "needsAdmin", false },
+                    { "message", "Historical energy share from Windows SRUM (relative units)." },
+                    { "items", items }
+                };
+            }
+            catch (Exception ex)
+            {
+                return new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "needsAdmin", false },
+                    { "message", "SRUM query failed: " + ex.Message },
+                    { "items", new List<Dictionary<string, object>>() }
+                };
+            }
+            finally
+            {
+                try { if (File.Exists(tmpCsv)) File.Delete(tmpCsv); } catch { }
+            }
+        }
+
+        private static int FindHeader(List<string> headers, params string[] candidates)
+        {
+            foreach (var c in candidates)
+            {
+                for (int i = 0; i < headers.Count; i++)
+                {
+                    if (headers[i].IndexOf(c, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return i;
+                }
+            }
+            return -1;
+        }
+
+        private static double ParseDoubleSafe(List<string> cols, int idx)
+        {
+            if (idx < 0 || idx >= cols.Count) return 0;
+            double v;
+            if (double.TryParse(cols[idx].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out v))
+                return v;
+            return 0;
+        }
+
+        private static string CleanSrumAppName(string raw)
+        {
+            string s = raw.Trim();
+            int slash = Math.Max(s.LastIndexOf('\\'), s.LastIndexOf('/'));
+            if (slash >= 0 && slash + 1 < s.Length) s = s.Substring(slash + 1);
+            int excl = s.IndexOf('!');
+            if (excl > 0) s = s.Substring(0, excl);
+            int under = s.IndexOf('_');
+            if (under > 3 && s.Contains(".")) s = s.Substring(0, under);
+            return s;
+        }
+
+        private static List<string> SplitCsvLine(string line)
+        {
+            var res = new List<string>();
+            var sb = new StringBuilder();
+            bool inQuotes = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char ch = line[i];
+                if (ch == '"')
+                {
+                    if (inQuotes && i + 1 < line.Length && line[i + 1] == '"') { sb.Append('"'); i++; }
+                    else inQuotes = !inQuotes;
+                }
+                else if (ch == ',' && !inQuotes)
+                {
+                    res.Add(sb.ToString());
+                    sb.Clear();
+                }
+                else
+                {
+                    sb.Append(ch);
+                }
+            }
+            res.Add(sb.ToString());
+            return res;
         }
     }
 }
