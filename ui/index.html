@@ -1364,21 +1364,26 @@
 
       <!-- PROCESSES TAB -->
       <section class="tab" id="tab-processes">
-        <div class="toolbar">
+        <div class="toolbar" style="flex-wrap:wrap;gap:8px;">
           <input class="input search-input" id="procSearch" placeholder="Search process name or PID... (/)" oninput="loadProcesses()" />
+          <div class="seg" id="procViewMode">
+            <button class="active" data-grouped="1">By App</button>
+            <button data-grouped="0">Per Process</button>
+          </div>
           <div class="seg" id="procSort">
-            <button class="active" data-sort="ram">By RAM</button>
-            <button data-sort="cpu">By CPU</button>
+            <button class="active" data-sort="cputime">By CPU Time</button>
+            <button data-sort="cpu">Live CPU</button>
+            <button data-sort="ram">By RAM</button>
             <button data-sort="name">By Name</button>
             <button data-sort="pid">By PID</button>
           </div>
           <span style="margin-left:auto;color:var(--text-muted);font-size:12px;" id="procCountText">—</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:9px;">Tip: Click any row to open the Inspector drawer (Priority, Freeze/Resume, Command Line, Kill Tree).</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:9px;">Tip: <b>Live CPU %</b> is instantaneous load; <b>Total CPU Time</b> is cumulative uptime load (great for spotting background battery drains). Click any row to inspect or click a grouped app's count to expand its PIDs.</div>
         <div class="table-wrap">
           <table>
-            <thead>
-              <tr><th>Process</th><th class="num">PID</th><th class="num">CPU %</th><th class="num">Memory</th><th class="num">Threads</th><th style="text-align:right;">Quick Actions</th></tr>
+            <thead id="procHead">
+              <tr><th>Process</th><th class="num">Count</th><th class="num">Live CPU %</th><th class="num">Total CPU Time</th><th class="num">Memory</th><th class="num">Threads</th><th style="text-align:right;">Quick Actions</th></tr>
             </thead>
             <tbody id="procBody"></tbody>
           </table>
@@ -1826,7 +1831,8 @@ const TOKEN = "__PULSE_TOKEN__";
 const RING_C = 2 * Math.PI * 34;
 
 let activeTab = "overview";
-let procSort = "ram";
+let procSort = "cputime";
+let procGrouped = true;
 let lastProcs = [];
 let portStateFilter = "ALL";
 let lastPorts = [];
@@ -2032,6 +2038,11 @@ document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", (
 document.querySelectorAll("#procSort button").forEach(b => b.addEventListener("click", () => {
   procSort = b.dataset.sort;
   document.querySelectorAll("#procSort button").forEach(x => x.classList.toggle("active", x === b));
+  loadProcesses();
+}));
+document.querySelectorAll("#procViewMode button").forEach(b => b.addEventListener("click", () => {
+  procGrouped = b.dataset.grouped === "1";
+  document.querySelectorAll("#procViewMode button").forEach(x => x.classList.toggle("active", x === b));
   loadProcesses();
 }));
 document.querySelectorAll("#portFilter button").forEach(b => b.addEventListener("click", () => {
@@ -2539,23 +2550,62 @@ async function runFlushDns() { const r = await api("/api/actions/flushdns", { me
 async function copySummary() { const r = await api("/api/actions/summary"); await navigator.clipboard.writeText(r.summary); toast("System summary copied!"); }
 
 // Processes + Slide-Over Inspector
+function formatCpuTime(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (s >= 3600) {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return `${h}h ${m}m`;
+  }
+  if (s >= 60) {
+    const m = Math.floor(s / 60);
+    const r = Math.floor(s % 60);
+    return `${m}m ${r}s`;
+  }
+  return `${s.toFixed(1)}s`;
+}
+
+function expandAppGroup(name) {
+  procGrouped = false;
+  document.querySelectorAll("#procViewMode button").forEach(x => x.classList.toggle("active", x.dataset.grouped === "0"));
+  document.getElementById("procSearch").value = name;
+  loadProcesses();
+}
+
 async function loadProcesses() {
   try {
     const q = document.getElementById("procSearch").value.trim();
-    const r = await api(`/api/processes?sort=${encodeURIComponent(procSort)}&q=${encodeURIComponent(q)}`);
+    const g = procGrouped ? "1" : "0";
+    const r = await api(`/api/processes?sort=${encodeURIComponent(procSort)}&q=${encodeURIComponent(q)}&grouped=${g}`);
     lastProcs = r.items || [];
-    document.getElementById("procCountText").textContent = `${r.shownCount} of ${r.totalCount} processes`;
-    const maxMem = Math.max(500, ...lastProcs.map(p => p.memMb));
+    const col2 = procGrouped ? "Count" : "PID";
+    document.getElementById("procHead").innerHTML = `<tr><th>Process</th><th class="num">${col2}</th><th class="num">Live CPU %</th><th class="num">Total CPU Time</th><th class="num">Memory</th><th class="num">Threads</th><th style="text-align:right;">Quick Actions</th></tr>`;
+    document.getElementById("procCountText").textContent = procGrouped
+      ? `${r.shownCount} of ${r.groupCount} apps (${r.totalCount} processes)`
+      : `${r.shownCount} of ${r.totalCount} processes`;
+    const maxMem = Math.max(500, ...lastProcs.map(p => p.memMb || 0));
+    const maxSec = Math.max(60, ...lastProcs.map(p => p.cpuSec || 0));
     document.getElementById("procBody").innerHTML = lastProcs.map(p => {
-      const barW = Math.min(100, (p.memMb / maxMem) * 100);
+      const memW = Math.min(100, ((p.memMb || 0) / maxMem) * 100);
+      const timeW = Math.min(100, ((p.cpuSec || 0) / maxSec) * 100);
       const cpuCol = p.cpuPct > 25 ? "var(--rose)" : p.cpuPct > 10 ? "var(--amber)" : "var(--accent)";
+      const timeCol = p.cpuSec >= 1800 ? "var(--rose)" : p.cpuSec >= 300 ? "var(--amber)" : "var(--text-dim)";
       const badge = p.suspended ? ` <span class="pill amber">FROZEN</span>` : "";
-      const killBtn = p.isProtected ? `<span class="pill muted">System</span>` : `<button class="btn btn-sm btn-danger" onclick='event.stopPropagation();confirmKill(${p.pid},${JSON.stringify(p.name)})'>End</button>`;
+      const memLabel = p.memMb >= 1024 ? `${(p.memMb / 1024).toFixed(2)} GB` : `${p.memMb.toFixed(1)} MB`;
+      const col2Html = procGrouped
+        ? `<td class="num"><button class="btn btn-sm btn-ghost" style="padding:2px 7px;font-family:var(--mono);" title="Show all PIDs" onclick='event.stopPropagation();expandAppGroup(${JSON.stringify(p.name)})'>${p.count}</button></td>`
+        : `<td class="num" style="color:var(--text-muted);">${p.pid}</td>`;
+      const killBtn = p.isProtected
+        ? `<span class="pill muted">System</span>`
+        : procGrouped && p.count > 1
+          ? `<button class="btn btn-sm" onclick='event.stopPropagation();expandAppGroup(${JSON.stringify(p.name)})'>PIDs</button>`
+          : `<button class="btn btn-sm btn-danger" onclick='event.stopPropagation();confirmKill(${p.pid},${JSON.stringify(p.name)})'>End</button>`;
       return `<tr class="clickable" onclick="openProcDrawer(${p.pid})">
         <td><div class="proc-name">${esc(p.name)}${badge}</div><div class="proc-sub">${esc(p.title || p.path || "Background process")}</div></td>
-        <td class="num" style="color:var(--text-muted);">${p.pid}</td>
-        <td class="num" style="color:${cpuCol};">${p.cpuPct.toFixed(1)}%</td>
-        <td class="num">${p.memMb.toFixed(1)} MB<span class="inline-bar"><span style="width:${barW}%;background:var(--accent-2);"></span></span></td>
+        ${col2Html}
+        <td class="num" style="color:${cpuCol};">${(p.cpuPct || 0).toFixed(1)}%</td>
+        <td class="num" style="color:${timeCol};">${formatCpuTime(p.cpuSec)}<span class="inline-bar"><span style="width:${timeW}%;background:${timeCol};"></span></span></td>
+        <td class="num">${memLabel}<span class="inline-bar"><span style="width:${memW}%;background:var(--accent-2);"></span></span></td>
         <td class="num" style="color:var(--text-dim);">${p.threads}</td>
         <td style="text-align:right;">${killBtn}</td>
       </tr>`;

@@ -721,7 +721,8 @@ namespace PulseApp
             {
                 string sort = req.QueryString["sort"] ?? "ram";
                 string q = (req.QueryString["q"] ?? "").Trim();
-                SendJson(res, 200, GetProcesses(sort, q));
+                bool grouped = req.QueryString["grouped"] == "1" || string.Equals(req.QueryString["grouped"], "true", StringComparison.OrdinalIgnoreCase);
+                SendJson(res, 200, GetProcesses(sort, q, grouped));
                 return;
             }
             if (path == "/api/process/kill" && req.HttpMethod == "POST")
@@ -1639,7 +1640,7 @@ namespace PulseApp
             lock (_clipLock) return _clips.Count;
         }
 
-        private static Dictionary<string, object> GetProcesses(string sort, string filter)
+        private static Dictionary<string, object> GetProcesses(string sort, string filter, bool grouped = false)
         {
             var list = new List<Dictionary<string, object>>();
             DateTime now = DateTime.UtcNow;
@@ -1662,9 +1663,11 @@ namespace PulseApp
                     double memMb = Math.Round(memBytes / (1024.0 * 1024.0), 1);
 
                     double cpuPct = 0;
+                    double cpuSec = 0;
                     try
                     {
                         double totalMs = p.TotalProcessorTime.TotalMilliseconds;
+                        cpuSec = totalMs / 1000.0;
                         newSamples[pid] = new ProcCpuSample { TotalMs = totalMs, Time = now };
                         ProcCpuSample prev;
                         if (oldSamples.TryGetValue(pid, out prev))
@@ -1701,9 +1704,11 @@ namespace PulseApp
                     {
                         { "pid", pid },
                         { "name", name },
+                        { "count", 1 },
                         { "title", title },
                         { "memMb", memMb },
                         { "cpuPct", Math.Round(cpuPct, 1) },
+                        { "cpuSec", Math.Round(cpuSec, 1) },
                         { "threads", threads },
                         { "started", started },
                         { "path", exePath },
@@ -1717,21 +1722,60 @@ namespace PulseApp
 
             lock (_metricsLock) _prevProcSamples = newSamples;
 
+            var workingList = list;
+            if (grouped)
+            {
+                workingList = list
+                    .GroupBy(d => d["name"].ToString(), StringComparer.OrdinalIgnoreCase)
+                    .Select(g =>
+                    {
+                        var lead = g.OrderByDescending(d => (double)d["memMb"]).First();
+                        int cnt = g.Count();
+                        double sumMem = Math.Round(g.Sum(d => (double)d["memMb"]), 1);
+                        double sumCpu = Math.Round(Math.Min(100.0, g.Sum(d => (double)d["cpuPct"])), 1);
+                        double sumSec = Math.Round(g.Sum(d => (double)d["cpuSec"]), 1);
+                        int sumThreads = g.Sum(d => (int)d["threads"]);
+                        string winTitle = g.Select(d => d["title"].ToString()).FirstOrDefault(t => !string.IsNullOrEmpty(t)) ?? "";
+                        string exe = g.Select(d => d["path"].ToString()).FirstOrDefault(x => !string.IsNullOrEmpty(x)) ?? "";
+                        string start = g.Select(d => d["started"].ToString()).Where(s => !string.IsNullOrEmpty(s)).OrderBy(s => s).FirstOrDefault() ?? "";
+                        return new Dictionary<string, object>
+                        {
+                            { "pid", (int)lead["pid"] },
+                            { "name", lead["name"].ToString() },
+                            { "count", cnt },
+                            { "title", string.IsNullOrEmpty(winTitle) ? (cnt == 1 ? (string.IsNullOrEmpty(exe) ? "Background process" : exe) : (cnt + " processes")) : winTitle },
+                            { "memMb", sumMem },
+                            { "cpuPct", sumCpu },
+                            { "cpuSec", sumSec },
+                            { "threads", sumThreads },
+                            { "started", start },
+                            { "path", exe },
+                            { "isProtected", g.Any(d => (bool)d["isProtected"]) },
+                            { "suspended", g.Any(d => (bool)d["suspended"]) }
+                        };
+                    })
+                    .ToList();
+            }
+
             IEnumerable<Dictionary<string, object>> ordered;
             if (sort == "cpu")
-                ordered = list.OrderByDescending(d => (double)d["cpuPct"]).ThenByDescending(d => (double)d["memMb"]);
+                ordered = workingList.OrderByDescending(d => (double)d["cpuPct"]).ThenByDescending(d => (double)d["cpuSec"]).ThenByDescending(d => (double)d["memMb"]);
+            else if (sort == "cputime")
+                ordered = workingList.OrderByDescending(d => (double)d["cpuSec"]).ThenByDescending(d => (double)d["memMb"]);
             else if (sort == "name")
-                ordered = list.OrderBy(d => d["name"].ToString(), StringComparer.OrdinalIgnoreCase);
+                ordered = workingList.OrderBy(d => d["name"].ToString(), StringComparer.OrdinalIgnoreCase);
             else if (sort == "pid")
-                ordered = list.OrderBy(d => (int)d["pid"]);
+                ordered = workingList.OrderBy(d => (int)d["pid"]);
             else
-                ordered = list.OrderByDescending(d => (double)d["memMb"]).ThenByDescending(d => (double)d["cpuPct"]);
+                ordered = workingList.OrderByDescending(d => (double)d["memMb"]).ThenByDescending(d => (double)d["cpuSec"]);
 
             var top = ordered.Take(80).ToList();
             return new Dictionary<string, object>
             {
                 { "totalCount", procs.Length },
                 { "shownCount", top.Count },
+                { "grouped", grouped },
+                { "groupCount", workingList.Count },
                 { "items", top }
             };
         }
