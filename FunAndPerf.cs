@@ -47,17 +47,24 @@ namespace PulseApp
             try
             {
                 var sticks = new List<string>();
-                using (var s = new ManagementObjectSearcher("SELECT Capacity, Speed, Manufacturer FROM Win32_PhysicalMemory"))
+                double totalGb = 0;
+                using (var s = new ManagementObjectSearcher("SELECT Capacity, Speed, ConfiguredClockSpeed, Manufacturer FROM Win32_PhysicalMemory"))
                 {
                     foreach (ManagementObject o in s.Get())
                     {
                         ulong cap = o["Capacity"] != null ? Convert.ToUInt64(o["Capacity"]) : 0;
                         double gb = Math.Round(cap / (1024.0 * 1024.0 * 1024.0), 0);
-                        string spd = o["Speed"] != null ? o["Speed"].ToString() + " MT/s" : "";
+                        totalGb += gb;
+                        object cfgSpd = o["ConfiguredClockSpeed"] ?? o["Speed"];
+                        string spd = cfgSpd != null && Convert.ToInt32(cfgSpd) > 0 ? cfgSpd.ToString() + " MT/s" : "";
                         sticks.Add(gb + " GB" + (string.IsNullOrEmpty(spd) ? "" : " @ " + spd));
                     }
                 }
-                if (sticks.Count > 0) ramInfo = string.Join(" + ", sticks);
+                if (sticks.Count > 0)
+                {
+                    var grouped = sticks.GroupBy(x => x).Select(g => g.Count() > 1 ? (g.Count() + " × " + g.Key) : g.Key).ToList();
+                    ramInfo = string.Join(" + ", grouped) + (sticks.Count > 1 ? (" (" + totalGb + " GB total)") : "");
+                }
             }
             catch { }
 

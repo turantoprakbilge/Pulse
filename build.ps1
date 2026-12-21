@@ -9,6 +9,7 @@ $src = @(
   (Join-Path $dir 'Ultra.cs'),
   (Join-Path $dir 'Portable.cs'),
   (Join-Path $dir 'Sensors.cs'),
+  (Join-Path $dir 'HardwareBridge.cs'),
   (Join-Path $dir 'CpuControl.cs'),
   (Join-Path $dir 'PowerLab.cs'),
   (Join-Path $dir 'SpeedTest.cs'),
@@ -18,8 +19,13 @@ $out = Join-Path $dir 'Pulse.exe'
 $ico = Join-Path $dir 'pulse.ico'
 $png = Join-Path $dir 'pulse-256.png'
 $uiHtml = Join-Path $dir 'ui\index.html'
+$manifest = Join-Path $dir 'pulse.manifest'
+$libDir = Join-Path $dir 'lib'
 
 $extraArgs = @()
+if (Test-Path $manifest) {
+  $extraArgs += "/win32manifest:$manifest"
+}
 if (Test-Path $ico) {
   $extraArgs += "/win32icon:$ico"
   $extraArgs += "/resource:$ico,Pulse.pulse.ico"
@@ -29,6 +35,11 @@ if (Test-Path $png) {
 }
 if (Test-Path $uiHtml) {
   $extraArgs += "/resource:$uiHtml,Pulse.index.html"
+}
+if (Test-Path $libDir) {
+  Get-ChildItem $libDir -Filter '*.dll' | ForEach-Object {
+    $extraArgs += "/resource:$($_.FullName),Pulse.lib.$($_.Name)"
+  }
 }
 
 $speechDll = Get-ChildItem 'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\System.Speech' -Recurse -Filter 'System.Speech.dll' | Select-Object -First 1 -ExpandProperty FullName

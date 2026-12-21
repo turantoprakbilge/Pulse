@@ -81,6 +81,7 @@ namespace PulseApp
         private static int _tripCurrentPct = -1;
         private static bool _tripOnBattery = false;
         private static double _tripWhUsed = 0.0;
+        private static double _tripTotalSec = 0.0;
         private static double _tripSumW = 0.0;
         private static double _tripPeakW = 0.0;
         private static double _tripMinW = double.MaxValue;
@@ -205,13 +206,18 @@ namespace PulseApp
                 if (!discharging && bdTot > 0.0) totalW = bdTot;
                 if (bd.ContainsKey("components") && bd["components"] is List<Dictionary<string, object>>)
                 {
+                    double pp1W = 0.0;
                     foreach (var c in (List<Dictionary<string, object>>)bd["components"])
                     {
                         string k = c.ContainsKey("key") && c["key"] != null ? c["key"].ToString() : "";
+                        bool isSub = GetBool(c, "isSubRail", false);
                         double cw = GetDouble(c, "watts", 0.0);
+                        if (k == "gpu" && cw > pp1W) pp1W = cw;
+                        if (isSub) continue;
                         if (k == "cpu") cpuW += cw;
                         else if (k == "gpu") gpuW += cw;
                     }
+                    if (gpuW <= 0.0 && pp1W > 0.0) gpuW = pp1W;
                 }
             }
             if (totalW <= 0.0 && hasPower && discharging) totalW = GetDouble(sensors, "watts", 0.0);
@@ -246,6 +252,7 @@ namespace PulseApp
                 {
                     double addWh = totalW * (dtSec / 3600.0);
                     _tripWhUsed += addWh;
+                    _tripTotalSec += dtSec;
                     _tripSumW += totalW;
                     _tripSamples++;
                     if (totalW > _tripPeakW) _tripPeakW = totalW;
@@ -602,6 +609,7 @@ namespace PulseApp
             _tripStartPct = batteryPct;
             _tripCurrentPct = batteryPct;
             _tripWhUsed = 0.0;
+            _tripTotalSec = 0.0;
             _tripSumW = 0.0;
             _tripPeakW = 0.0;
             _tripMinW = double.MaxValue;
@@ -706,7 +714,9 @@ namespace PulseApp
             lock (_lock)
             {
                 double elapsedSec = Math.Max(0, (DateTime.UtcNow - _tripStartUtc).TotalSeconds);
-                double avgW = _tripSamples > 0 ? (_tripSumW / _tripSamples) : _lastTotalW;
+                double avgW = (_tripTotalSec >= 1.0 && _tripWhUsed > 0.0)
+                    ? (_tripWhUsed / (_tripTotalSec / 3600.0))
+                    : (_tripSamples > 0 ? (_tripSumW / _tripSamples) : _lastTotalW);
                 double minW = _tripMinW == double.MaxValue ? 0.0 : _tripMinW;
                 int projMin = -1;
                 if (_tripOnBattery && avgW > 0.3 && _lastRemWh > 0)

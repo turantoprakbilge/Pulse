@@ -1589,17 +1589,21 @@
                   <span class="card-title">Drivers &amp; BIOS Update Hub</span>
                   <span class="pill muted" id="drvScanPill">IDLE</span>
                   <span class="pill amber" id="drvNewerPill" style="display:none;">0 updates</span>
+                  <span class="pill rose" id="drvRebootPill" style="display:none;">RESTART REQUIRED</span>
                 </div>
-                <div style="font-size:11px;color:var(--text-muted);" id="drvScanMeta">Scans local BIOS/UEFI + Microsoft Update Catalog (HWID) + Windows Update + OEM/SoC portals.</div>
+                <div style="font-size:11px;color:var(--text-muted);" id="drvScanMeta">One click installs Windows Update drivers/UEFI firmware and verified, exact-HWID Microsoft Update Catalog drivers.</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button class="btn btn-sm" id="btnOpenOemDrv" onclick="openOemDriverApp()" style="display:none;">Open OEM App</button>
-                <button class="btn btn-sm btn-primary" id="btnScanDrivers" onclick="startDriverScan()">Scan Drivers &amp; BIOS</button>
+                <button class="btn btn-sm" id="btnScanDrivers" onclick="startDriverScan()">Scan Only</button>
+                <button class="btn btn-sm btn-primary" id="btnAutoUpdateDrivers" onclick="startAutoUpdate()">Update All Drivers &amp; BIOS</button>
+                <button class="btn btn-sm" id="btnRebootDrivers" onclick="confirmDriverReboot()" style="display:none;background:rgba(244,63,94,0.18);border-color:rgba(244,63,94,0.45);color:#fecdd3;">Restart Now</button>
               </div>
             </div>
             <div class="bar-track" style="height:5px;"><div class="bar-fill" id="drvProgressBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--emerald));"></div></div>
+            <div id="drvUpdateLogBox" style="display:none;max-height:170px;overflow:auto;padding:8px 10px;border-radius:9px;background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.08);font-family:var(--mono,Consolas,monospace);font-size:10.5px;line-height:1.45;"></div>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
-              <div class="energy-kpi"><div class="energy-kpi-k">Current BIOS</div><div class="energy-kpi-v" id="drvBiosVer" style="font-size:15px;color:var(--accent);">—</div><div class="energy-kpi-s" id="drvBiosMeta">Run scan to inspect</div></div>
+              <div class="energy-kpi"><div class="energy-kpi-k">Current BIOS</div><div class="energy-kpi-v" id="drvBiosVer" style="font-size:15px;color:var(--accent);">—</div><div class="energy-kpi-s" id="drvBiosMeta">Run scan or Update All</div></div>
               <div class="energy-kpi"><div class="energy-kpi-k">Update Catalog (HWID)</div><div class="energy-kpi-v" id="drvCatCount" style="font-size:15px;color:var(--emerald);">—</div><div class="energy-kpi-s" id="drvCatStatus">Checks WHQL even if WU=0</div></div>
               <div class="energy-kpi"><div class="energy-kpi-k">Windows Update Queue</div><div class="energy-kpi-v" id="drvWuCount" style="font-size:15px;color:var(--amber);">—</div><div class="energy-kpi-s" id="drvWuStatus">Drivers &amp; UEFI capsules</div></div>
             </div>
@@ -1607,7 +1611,7 @@
             <div id="drvProblemsBox" style="display:none;font-size:11.5px;"></div>
             <div id="drvCatalogBox" style="display:flex;flex-direction:column;gap:6px;"></div>
             <div id="drvWuBox" style="display:flex;flex-direction:column;gap:6px;"></div>
-            <div style="font-size:10.5px;color:var(--text-muted);">Safety policy: Pulse never silently flashes BIOS/UEFI. Firmware installs require AC power, ≥40% battery, Admin, and explicit confirmation. Catalog .cab packages come directly from Microsoft (verify ARM64 vs x64 in Details before installing).</div>
+            <div style="font-size:10.5px;color:var(--text-muted);" id="drvSafetyNote">Auto-update installs Windows Update drivers/UEFI firmware and verified Microsoft Update Catalog .cab/.msu packages (matching exact HWID, CPU arch, release date, and non-Extension class). OEM SUBSYS-pinned drivers and Catalog BIOS GUID matches are flagged for manual verification instead of force-overwriting. BIOS/firmware installs enforce AC power, ≥40% battery, and Admin rights. Pulse never forces an automatic reboot.</div>
           </div>
 
           <div class="grid-2">
@@ -1892,6 +1896,7 @@ const COMMANDS = [
   { name: "Go to Startup Apps Manager", cat: "Nav", fn: () => switchTab("startup") },
   { name: "Go to Windows Services", cat: "Nav", fn: () => switchTab("services") },
   { name: "Go to Clipboard Vault", cat: "Nav", fn: () => switchTab("clipboard") },
+  { name: "Auto-Update All Drivers & BIOS (One-Click)", cat: "Laptop", fn: () => { switchTab("health"); startAutoUpdate(); } },
   { name: "Scan Drivers & BIOS (Update Catalog + WU)", cat: "Laptop", fn: () => { switchTab("health"); startDriverScan(); } },
   { name: "Go to Laptop Health & Battery Wear", cat: "Laptop", fn: () => switchTab("health") },
   { name: "Open Standalone HTML Laptop Report", cat: "Laptop", fn: exportHtmlReport },
@@ -2281,16 +2286,17 @@ async function pollMetrics() {
       document.getElementById("pwrMetaLine").textContent = "Laptop battery sensor not exposed on this device";
     }
 
-    if (sn.hasTemps) {
+    if (sn.hasTemps && sn.maxTempC > 0) {
       const mx = sn.maxTempC;
       const tEl = document.getElementById("tempMaxVal");
       tEl.textContent = `${mx.toFixed(1)} °C`;
       tEl.style.color = mx >= 80 ? "var(--rose)" : mx >= 65 ? "var(--amber)" : mx >= 50 ? "var(--accent)" : "var(--emerald)";
-      document.getElementById("tempMetaLine").textContent = `Peak · Avg ${sn.avgTempC.toFixed(1)}°C · Min ${sn.minTempC.toFixed(1)}°C (${sn.zoneCount} zones)`;
+      const srcTag = sn.tempSource && sn.tempSource !== "unavailable" ? ` · ${sn.tempSource}` : "";
+      document.getElementById("tempMetaLine").textContent = `Peak · Avg ${sn.avgTempC.toFixed(1)}°C · Min ${sn.minTempC.toFixed(1)}°C (${sn.zoneCount} zones${srcTag})`;
       const tb = document.getElementById("thrBadge");
       tb.textContent = sn.throttledZones > 0 ? `${sn.throttledZones} THROTTLED` : "No Throttle";
       tb.className = sn.throttledZones > 0 ? "pill rose" : "pill green";
-      const zKey = (sn.zones || []).slice(0, 12).map(z => z.name + ":" + z.tempC.toFixed(1)).join("|") + "|" + (sn.ssdTemps || []).map(s => s.tempC).join(",");
+      const zKey = (sn.zones || []).slice(0, 12).map(z => z.name + ":" + z.tempC.toFixed(1)).join("|") + "|" + (sn.ssdTemps || []).map(s => s.tempC).join(",") + "|" + (sn.fans || []).map(f => f.rpm).join(",");
       if (window._lastZoneSig !== zKey) {
         window._lastZoneSig = zKey;
         let zh = (sn.zones || []).slice(0, 12).map(z => {
@@ -2303,11 +2309,31 @@ async function pollMetrics() {
             `<div class="zone-pill" style="border-color:rgba(129,140,248,0.4);"><span class="zone-name">NVMe #${esc(sd.deviceId)}</span><span class="zone-val" style="color:var(--accent-2);">${sd.tempC}°</span></div>`
           ).join("");
         }
+        if (sn.fans && sn.fans.length) {
+          zh += sn.fans.map(fn =>
+            `<div class="zone-pill" style="border-color:rgba(45,212,191,0.4);"><span class="zone-name">${esc(fn.name)}</span><span class="zone-val" style="color:#2dd4bf;">${fn.rpm} RPM</span></div>`
+          ).join("");
+        }
         document.getElementById("thermalZonesGrid").innerHTML = zh;
       }
+    } else if (sn.ssdTemps && sn.ssdTemps.length) {
+      const topSsd = Math.max(...sn.ssdTemps.map(s => s.tempC));
+      const tEl = document.getElementById("tempMaxVal");
+      tEl.textContent = `${topSsd.toFixed(1)} °C`;
+      tEl.style.color = topSsd >= 70 ? "var(--rose)" : topSsd >= 55 ? "var(--amber)" : "var(--emerald)";
+      const clkHint = sn.gpuClockMhz > 0 ? ` · GPU ${sn.gpuClockMhz} MHz` : "";
+      document.getElementById("tempMetaLine").textContent = `NVMe SSD only${clkHint} · Run Pulse as Admin for CPU die temps`;
+      document.getElementById("thermalZonesGrid").innerHTML = sn.ssdTemps.map(sd =>
+        `<div class="zone-pill" style="border-color:rgba(129,140,248,0.4);"><span class="zone-name">NVMe #${esc(sd.deviceId)}</span><span class="zone-val" style="color:var(--accent-2);">${sd.tempC}°</span></div>`
+      ).join("");
     } else {
+      const clkHint = sn.gpuClockMhz > 0 ? ` (GPU clock ${sn.gpuClockMhz} MHz live)` : "";
       document.getElementById("tempMaxVal").textContent = "N/A";
-      document.getElementById("tempMetaLine").textContent = "Thermal zones not exposed by OEM firmware";
+      document.getElementById("tempMaxVal").style.color = "var(--text-muted)";
+      document.getElementById("tempMetaLine").textContent = sn.needsAdminForTemps
+        ? `Click "Elevate / Admin" to unlock built-in CPU, GPU & SSD die temps${clkHint}`
+        : `No hardware temperature sensors exposed by firmware${clkHint}`;
+      document.getElementById("thermalZonesGrid").innerHTML = "";
     }
     wattHist.push(sn.watts || 0); wattHist.shift();
     tempHist.push(sn.hasTemps ? sn.maxTempC : 0); tempHist.shift();
@@ -2336,7 +2362,7 @@ async function pollMetrics() {
       emiBtn.style.display = (!m.isAdmin && bd.emiFound && bd.emiStatus === "access_denied") ? "inline-flex" : "none";
 
       const comps = bd.components || [];
-      document.getElementById("pwrStackedBar").innerHTML = comps.map(c => {
+      document.getElementById("pwrStackedBar").innerHTML = comps.filter(c => !c.isSubRail).map(c => {
         const pct = Math.max(0, Math.min(100, Number(c.sharePct || 0)));
         if (pct < 0.4) return "";
         return `<div title="${esc(c.label)}: ${Number(c.watts).toFixed(2)} W (${pct.toFixed(1)}%)" style="width:${pct}%;background:${esc(c.color || "#94a3b8")};height:100%;transition:width 0.35s ease;"></div>`;
@@ -2345,7 +2371,9 @@ async function pollMetrics() {
       document.getElementById("pwrComponentsGrid").innerHTML = comps.map(c => {
         const pct = Math.max(0, Math.min(100, Number(c.sharePct || 0)));
         const col = esc(c.color || "#94a3b8");
-        const tag = c.measured ? `<span style="font-size:9.5px;color:var(--emerald);font-weight:600;margin-left:5px;">LIVE</span>` : "";
+        const tag = c.isSubRail
+          ? `<span style="font-size:9px;color:var(--text-muted);border:1px solid rgba(255,255,255,0.14);border-radius:4px;padding:0 4px;font-weight:600;margin-left:5px;">SUB</span>`
+          : (c.measured ? `<span style="font-size:9.5px;color:var(--emerald);font-weight:600;margin-left:5px;">LIVE</span>` : "");
         return `<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:9px 11px;">` +
           `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">` +
             `<span style="font-size:12px;font-weight:600;color:var(--text);display:flex;align-items:center;"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${col};margin-right:6px;"></i>${esc(c.label)}${tag}</span>` +
@@ -3451,7 +3479,16 @@ async function loadLaptopHealth() {
     `;
 
     const g = h.gpu || {};
-    let gHtml = (g.gpus || []).map(x => `<div class="drive-item"><div class="drive-top"><span class="drive-name">${esc(x.name)}</span><span class="pill muted">${esc(x.resolution || x.driver)}</span></div><div class="drive-free">Driver: ${esc(x.driver)} ${x.vramMb > 0 ? "· VRAM: " + x.vramMb + " MB" : ""}</div></div>`).join("");
+    let gHtml = (g.gpus || []).map(x => {
+      let memTxt = "";
+      if (x.isIntegrated && x.sharedMemMb > 0) {
+        const shGb = (x.sharedMemMb / 1024).toFixed(1);
+        memTxt = x.vramMb > 0 ? `· Dedicated: ${x.vramMb} MB · Shared: ~${shGb} GB` : `· Shared: ~${shGb} GB`;
+      } else if (x.vramMb > 0) {
+        memTxt = x.vramMb >= 1024 ? `· VRAM: ${(x.vramMb / 1024).toFixed(1)} GB` : `· VRAM: ${x.vramMb} MB`;
+      }
+      return `<div class="drive-item"><div class="drive-top"><span class="drive-name">${esc(x.name)}</span><span class="pill muted">${esc(x.resolution || x.driver)}</span></div><div class="drive-free">Driver: ${esc(x.driver)} ${memTxt}</div></div>`;
+    }).join("");
     if (g.nvidiaLive) {
       const nv = g.nvidiaLive;
       gHtml += `<div class="drive-item" style="border-color:rgba(52,211,153,0.4);"><div class="drive-top"><span class="drive-name">NVIDIA Live: ${esc(nv.name)}</span><span class="pill green">${nv.tempC}°C · ${nv.utilPct}%</span></div><div class="drive-free">VRAM ${nv.memUsedMb}/${nv.memTotalMb} MB · ${nv.powerW} W · ${nv.clockMhz} MHz</div></div>`;
@@ -3655,33 +3692,137 @@ function drawSpeedChart(samples) {
 
 // ---- Multi-Source Drivers & BIOS Update Hub ----
 let _drvTimer = null;
+let _drvWasUpdating = false;
+function ensureDriverPolling() {
+  if (!_drvTimer) _drvTimer = setInterval(pollDriverStatusOnce, 700);
+}
 async function startDriverScan() {
   try {
-    await api("/api/drivers/scan", { method: "POST" });
-    if (_drvTimer) clearInterval(_drvTimer);
+    const r = await api("/api/drivers/scan", { method: "POST" });
+    if (r && r.ok === false && r.message) toast(r.message, "err");
     pollDriverStatusOnce();
-    _drvTimer = setInterval(pollDriverStatusOnce, 700);
+    ensureDriverPolling();
   } catch (e) {
     document.getElementById("drvScanMeta").textContent = "Driver scan API unavailable (" + e.message + ") — launch the latest Pulse.exe.";
+  }
+}
+async function startAutoUpdate() {
+  const updBtn = document.getElementById("btnAutoUpdateDrivers");
+  const scanBtn = document.getElementById("btnScanDrivers");
+  if (updBtn && updBtn.disabled) return;
+  try {
+    if (updBtn) { updBtn.disabled = true; updBtn.textContent = "Starting..."; }
+    if (scanBtn) scanBtn.disabled = true;
+    toast("Starting verified driver & BIOS update...");
+    const r = await api("/api/drivers/auto-update", {
+      method: "POST",
+      body: { includeFirmware: true, includeCatalog: true, includeWu: true }
+    });
+    if (!r.ok) {
+      if (updBtn) { updBtn.disabled = false; updBtn.textContent = "Update All Drivers & BIOS"; }
+      if (scanBtn) scanBtn.disabled = false;
+      toast(r.message || "Could not start auto-update.", "err");
+      return;
+    }
+    _drvWasUpdating = true;
+    pollDriverStatusOnce();
+    ensureDriverPolling();
+  } catch (e) {
+    if (updBtn) { updBtn.disabled = false; updBtn.textContent = "Update All Drivers & BIOS"; }
+    if (scanBtn) scanBtn.disabled = false;
+    toast(e.message, "err");
+  }
+}
+async function installCatalogDriver(updateId) {
+  try {
+    toast("Downloading & installing verified Microsoft package...");
+    const r = await api("/api/drivers/catalog-install", { method: "POST", body: { updateId } });
+    if (!r.ok) {
+      toast(r.message || "Could not start install.", "err");
+      return;
+    }
+    _drvWasUpdating = true;
+    pollDriverStatusOnce();
+    ensureDriverPolling();
+  } catch (e) {
+    toast(e.message, "err");
   }
 }
 async function pollDriverStatusOnce() {
   try {
     const s = await api("/api/drivers/status");
+    const busy = !!(s.scanning || s.updating);
     const sp = document.getElementById("drvScanPill");
-    sp.textContent = s.scanning ? "SCANNING" : (s.error ? "ERROR" : (s.lastScanTime ? "DONE " + s.lastScanTime : "IDLE"));
-    sp.className = s.scanning ? "pill amber" : (s.error ? "pill rose" : (s.lastScanTime ? "pill green" : "pill muted"));
-    document.getElementById("drvScanMeta").textContent = s.error ? s.error : (s.statusText || "Ready");
-    document.getElementById("drvProgressBar").style.width = `${Number(s.progressPct || 0)}%`;
-    document.getElementById("btnScanDrivers").disabled = !!s.scanning;
-    document.getElementById("btnScanDrivers").textContent = s.scanning ? "Scanning..." : "Scan Drivers & BIOS";
+    if (s.updating) {
+      sp.textContent = "UPDATING";
+      sp.className = "pill indigo";
+    } else if (s.scanning) {
+      sp.textContent = "SCANNING";
+      sp.className = "pill amber";
+    } else if (s.error) {
+      sp.textContent = "ERROR";
+      sp.className = "pill rose";
+    } else if (s.lastScanTime) {
+      sp.textContent = "DONE " + s.lastScanTime;
+      sp.className = "pill green";
+    } else {
+      sp.textContent = "IDLE";
+      sp.className = "pill muted";
+    }
+
+    const meta = s.updating
+      ? (s.updateStatusText || "Updating drivers & BIOS...")
+      : (s.error ? s.error : ((s.lastUpdateSummary && s.lastUpdateSummary.completedAt) ? (s.updateStatusText || s.statusText) : (s.statusText || "Ready")));
+    document.getElementById("drvScanMeta").textContent = meta;
+
+    const pct = s.updating ? Number(s.updateProgressPct || 0) : Number(s.progressPct || 0);
+    document.getElementById("drvProgressBar").style.width = `${pct}%`;
+
+    const scanBtn = document.getElementById("btnScanDrivers");
+    const updBtn = document.getElementById("btnAutoUpdateDrivers");
+    scanBtn.disabled = busy;
+    scanBtn.textContent = s.scanning ? "Scanning..." : "Scan Only";
+    updBtn.disabled = busy;
+    updBtn.textContent = s.updating ? "Updating..." : "Update All Drivers & BIOS";
+
+    const rebootPill = document.getElementById("drvRebootPill");
+    const rebootBtn = document.getElementById("btnRebootDrivers");
+    const showReboot = !!s.rebootRequired;
+    rebootPill.style.display = showReboot ? "inline-flex" : "none";
+    rebootBtn.style.display = showReboot ? "inline-flex" : "none";
+
+    // Live update log
+    const logs = s.updateLog || [];
+    const lb = document.getElementById("drvUpdateLogBox");
+    if (logs.length > 0) {
+      lb.style.display = "block";
+      lb.innerHTML = logs.map(l => {
+        const col = l.level === "ok" ? "#6ee7b7" : (l.level === "warn" ? "#fcd34d" : (l.level === "err" ? "#fda4af" : "#cbd5e1"));
+        return `<div style="color:${col};"><span style="color:#64748b;">[${esc(l.time || "")}]</span> ${esc(l.message || "")}</div>`;
+      }).join("");
+      lb.scrollTop = lb.scrollHeight;
+    } else {
+      lb.style.display = "none";
+    }
+
+    // Power & arch badge reminder
+    const powerInfo = s.powerOnline ? `AC connected` : `On battery (${s.batteryPct || 0}%)`;
+    const adminInfo = s.isAdmin ? `Admin` : `Standard user`;
+    document.getElementById("drvSafetyNote").textContent =
+      `System: ${s.osArch || "64-bit"} · ${powerInfo} · ${adminInfo}. Auto-update verifies exact HWID, CPU arch, release date & non-Extension class before installing. OEM SUBSYS-pinned drivers and Catalog BIOS GUID matches stay advisory-only (use Windows Update or OEM app). Never forces an automatic reboot.`;
 
     const bios = s.bios || {};
     if (bios.version) {
       document.getElementById("drvBiosVer").textContent = `${bios.manufacturer || ""} ${bios.version}`.trim();
-      document.getElementById("drvBiosMeta").textContent = `${bios.releaseDate || ""} · ${bios.arch || ""}`.trim();
+      document.getElementById("drvBiosMeta").textContent = `${bios.releaseDate || ""} · ${bios.arch || s.osArch || ""}`.trim();
     }
-    document.getElementById("drvCatCount").textContent = s.catalogNewerCount > 0 ? `${s.catalogNewerCount} newer` : (s.catalogQueriedCount > 0 ? "Up to date" : "—");
+    const catList = s.catalogUpdates || [];
+    const oemPinnedCount = catList.filter(c => !!c.oemLocked).length;
+    const fwAdvCount = catList.filter(c => !!c.firmwareAdvisory).length;
+    document.getElementById("drvCatCount").textContent =
+      s.catalogNewerCount > 0 ? `${s.catalogNewerCount} ready` :
+      ((oemPinnedCount > 0 || fwAdvCount > 0) ? `${oemPinnedCount + fwAdvCount} advisory` :
+      (s.catalogQueriedCount > 0 ? "Up to date" : "—"));
     document.getElementById("drvCatStatus").textContent = s.catalogStatus || "";
     const wu = s.wuUpdates || [];
     document.getElementById("drvWuCount").textContent = s.lastScanTime ? `${wu.length} queued` : "—";
@@ -3689,7 +3830,8 @@ async function pollDriverStatusOnce() {
 
     const totalNewer = Number(s.catalogNewerCount || 0) + wu.length;
     const np = document.getElementById("drvNewerPill");
-    if (totalNewer > 0) { np.textContent = `${totalNewer} update(s)`; np.style.display = "inline-flex"; }
+    if (totalNewer > 0) { np.textContent = `${totalNewer} auto-update(s)`; np.className = "pill amber"; np.style.display = "inline-flex"; }
+    else if (oemPinnedCount > 0 || fwAdvCount > 0) { np.textContent = `${oemPinnedCount + fwAdvCount} manual check`; np.className = "pill muted"; np.style.display = "inline-flex"; }
     else np.style.display = "none";
 
     const oemApps = s.oemApps || [];
@@ -3699,7 +3841,7 @@ async function pollDriverStatusOnce() {
 
     const links = s.vendorLinks || [];
     document.getElementById("drvVendorLinks").innerHTML = links.map(l =>
-      `<button class="btn btn-sm" onclick="openDriverUrl('${esc(l.url)}')">${esc(l.label)} ↗</button>`
+      `<button class="btn btn-sm" data-url="${esc(l.url)}" onclick="openDriverUrl(this.dataset.url)">${esc(l.label)} ↗</button>`
     ).join("");
 
     const probs = s.problems || [];
@@ -3712,20 +3854,35 @@ async function pollDriverStatusOnce() {
 
     const cat = s.catalogUpdates || [];
     document.getElementById("drvCatalogBox").innerHTML = cat.length
-      ? `<div style="font-size:10.5px;font-weight:700;color:var(--text-muted);margin-top:4px;">MICROSOFT UPDATE CATALOG (BY HARDWARE ID)</div>` +
+      ? `<div style="font-size:10.5px;font-weight:700;color:var(--text-muted);margin-top:4px;">MICROSOFT UPDATE CATALOG (VERIFIED BY HWID &amp; ARCH)</div>` +
         cat.map(c => {
-          const newer = !!c.isNewer;
-          const badge = newer ? `<span class="pill amber" style="font-size:9px;padding:1px 6px;">NEWER</span>` : `<span class="pill green" style="font-size:9px;padding:1px 6px;">CURRENT</span>`;
+          const newer = !!c.isNewer && c.autoInstallSafe !== false;
+          const oemLocked = !!c.oemLocked;
+          const fwAdv = !!c.firmwareAdvisory;
+          const badge = newer
+            ? `<span class="pill amber" style="font-size:9px;padding:1px 6px;">READY</span>`
+            : (fwAdv
+              ? `<span class="pill rose" style="font-size:9px;padding:1px 6px;">VERIFY OEM</span>`
+              : (oemLocked
+                ? `<span class="pill indigo" style="font-size:9px;padding:1px 6px;">OEM PINNED</span>`
+                : `<span class="pill green" style="font-size:9px;padding:1px 6px;">CURRENT</span>`));
           const fw = c.isFirmware ? `<span class="pill rose" style="font-size:9px;padding:1px 6px;">BIOS/FW</span>` : "";
-          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,0.025);border:1px solid ${newer ? 'rgba(251,191,36,0.35)' : 'rgba(255,255,255,0.06)'};flex-wrap:wrap;">` +
+          const borderCol = newer ? "rgba(251,191,36,0.35)" : (fwAdv ? "rgba(244,63,94,0.32)" : (oemLocked ? "rgba(129,140,248,0.32)" : "rgba(255,255,255,0.06)"));
+          const showCab = newer || oemLocked || fwAdv;
+          const noteHtml = (c.matchNote && (oemLocked || fwAdv))
+            ? `<div style="font-size:10px;color:#fcd34d;margin-top:2px;">${esc(c.matchNote)}</div>`
+            : "";
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,0.025);border:1px solid ${borderCol};flex-wrap:wrap;">` +
             `<div style="flex:1;min-width:220px;">` +
               `<div style="font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${esc(c.deviceName)} ${badge} ${fw}</div>` +
-              `<div style="font-size:11px;color:var(--text-dim);">Installed: <code>${esc(c.installedVersion)}</code> (${esc(c.installedDate)}) → Catalog: <code>${esc(c.catalogVersion)}</code> (${esc(c.catalogDate)}${c.size ? ' · ' + esc(c.size) : ''})</div>` +
+              `<div style="font-size:11px;color:var(--text-dim);">Installed: <code>${esc(c.installedVersion)}</code> (${esc(c.installedDate)}) → Catalog: <code>${esc(c.catalogVersion)}</code>${(c.catalogDate || c.size || c.company) ? ` (${[c.catalogDate, c.size, c.company].filter(Boolean).map(esc).join(' · ')})` : ''}</div>` +
               `<div style="font-size:10px;color:var(--text-muted);margin-top:1px;">${esc(c.title)}</div>` +
+              noteHtml +
             `</div>` +
             `<div style="display:flex;gap:6px;flex-wrap:wrap;">` +
-              `<button class="btn btn-sm" onclick="openDriverUrl('${esc(c.detailsUrl)}')">Details</button>` +
-              (newer ? `<button class="btn btn-sm btn-primary" onclick="downloadCatalogDriver('${esc(c.updateId)}')">Get .CAB</button>` : ``) +
+              `<button class="btn btn-sm" data-url="${esc(c.detailsUrl)}" onclick="openDriverUrl(this.dataset.url)">Details</button>` +
+              (showCab ? `<button class="btn btn-sm" data-uid="${esc(c.updateId)}" onclick="downloadCatalogDriver(this.dataset.uid)">.CAB</button>` : ``) +
+              (newer ? `<button class="btn btn-sm btn-primary" ${busy ? 'disabled' : ''} data-uid="${esc(c.updateId)}" onclick="installCatalogDriver(this.dataset.uid)">Auto-Install</button>` : ``) +
             `</div>` +
           `</div>`;
         }).join("")
@@ -3737,12 +3894,20 @@ async function pollDriverStatusOnce() {
           const fw = u.isFirmware ? `<span class="pill rose" style="font-size:9px;padding:1px 6px;">BIOS/FW</span>` : "";
           return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.28);flex-wrap:wrap;">` +
             `<div style="flex:1;min-width:220px;"><div style="font-weight:600;color:var(--text);">${esc(u.title)} ${fw}</div><div style="font-size:11px;color:var(--text-dim);">${esc(u.driverClass || '')} · ${esc(u.date || '')} · ${u.sizeMb || 0} MB</div></div>` +
-            `<button class="btn btn-sm btn-primary" onclick="installWuDriver('${esc(u.updateId)}', ${!!u.isFirmware}, '${esc(u.title)}')">Install</button>` +
+            `<button class="btn btn-sm btn-primary" ${busy ? 'disabled' : ''} data-uid="${esc(u.updateId)}" data-fw="${u.isFirmware ? '1' : '0'}" data-title="${esc(u.title)}" onclick="installWuDriver(this.dataset.uid, this.dataset.fw === '1', this.dataset.title)">Install</button>` +
           `</div>`;
         }).join("")
       : "";
 
-    if (!s.scanning && _drvTimer) { clearInterval(_drvTimer); _drvTimer = null; }
+    if (_drvWasUpdating && !s.updating && s.lastUpdateSummary && s.lastUpdateSummary.completedAt) {
+      _drvWasUpdating = false;
+      const sum = s.lastUpdateSummary;
+      const msg = `Updates complete: ${sum.installed || 0} installed, ${sum.skipped || 0} skipped, ${sum.failed || 0} failed` + (sum.rebootRequired ? " (restart required)." : ".");
+      toast(msg, (sum.failed > 0 && sum.installed === 0) ? "err" : "ok");
+    }
+
+    if (busy) ensureDriverPolling();
+    else if (_drvTimer) { clearInterval(_drvTimer); _drvTimer = null; }
   } catch (e) {
     if (_drvTimer) { clearInterval(_drvTimer); _drvTimer = null; }
   }
@@ -3766,16 +3931,25 @@ async function downloadCatalogDriver(updateId) {
   } catch (e) { toast(e.message, "err"); }
 }
 async function installWuDriver(updateId, isFw, title) {
-  const msg = isFw
-    ? `Install BIOS/Firmware update "${title}"? Keep AC charger plugged in and battery ≥40%.`
-    : `Install driver update "${title}" via Windows Update?`;
-  confirmAction(isFw ? "Install Firmware / BIOS Update" : "Install Driver Update", msg, "Install", async () => {
+  try {
+    toast(isFw ? `Starting BIOS/Firmware install: ${title}...` : `Starting driver install: ${title}...`);
+    const r = await api("/api/drivers/wu-install", { method: "POST", body: { updateId } });
+    if (!r.ok) {
+      toast(r.message || "Failed to start install.", "err");
+      return;
+    }
+    _drvWasUpdating = true;
+    pollDriverStatusOnce();
+    ensureDriverPolling();
+  } catch (e) { toast(e.message, "err"); }
+}
+function confirmDriverReboot() {
+  confirmAction("Restart Windows Now?", "Windows will restart in 5 seconds to finish installing driver and/or BIOS firmware updates. Save any open work first.", "Restart Now", async () => {
     try {
-      const r = await api("/api/drivers/wu-install", { method: "POST", body: { updateId } });
-      toast(r.message || (r.ok ? "Installed!" : "Failed"), r.ok ? "ok" : "err");
-      startDriverScan();
+      const r = await api("/api/drivers/reboot", { method: "POST" });
+      toast(r.message || (r.ok ? "Restarting..." : "Failed"), r.ok ? "ok" : "err");
     } catch (e) { toast(e.message, "err"); }
-  }, isFw);
+  }, true);
 }
 
 // Network Tools
@@ -3888,7 +4062,7 @@ function renderPowerFlowFromSnapshot(bd, m) {
   const eBtn = document.getElementById("elBtnEnableEmi");
   if (eBtn) eBtn.style.display = (!(m && m.isAdmin) && bd.emiFound && bd.emiStatus === "access_denied") ? "inline-flex" : "none";
 
-  const comps = bd.components || [];
+  const comps = (bd.components || []).filter(c => !c.isSubRail);
   const totalW = Math.max(0.1, Number(bd.totalW || 1));
   const svg = document.getElementById("powerFlowSvg");
   if (!svg) return;

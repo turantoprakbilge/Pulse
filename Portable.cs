@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Xml;
+using Microsoft.Win32;
 
 namespace PulseApp
 {
@@ -158,25 +161,132 @@ namespace PulseApp
             return disks;
         }
 
-        // ---- GPU Telemetry (NVIDIA-SMI when present + WMI fallback for Intel/AMD/Qualcomm) ----
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public ushort dmSpecVersion;
+            public ushort dmDriverVersion;
+            public ushort dmSize;
+            public ushort dmDriverExtra;
+            public uint dmFields;
+            public int dmPositionX;
+            public int dmPositionY;
+            public uint dmDisplayOrientation;
+            public uint dmDisplayFixedOutput;
+            public short dmColor;
+            public short dmDuplex;
+            public short dmYResolution;
+            public short dmTTOption;
+            public short dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public ushort dmLogPixels;
+            public uint dmBitsPerPel;
+            public uint dmPelsWidth;
+            public uint dmPelsHeight;
+            public uint dmDisplayFlags;
+            public uint dmDisplayFrequency;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+
+        private const int ENUM_CURRENT_SETTINGS = -1;
+
+        private static Dictionary<string, ulong> ReadRegistryGpuMemoryMap()
+        {
+            var map = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using (var root = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                {
+                    if (root == null) return map;
+                    foreach (var sub in root.GetSubKeyNames())
+                    {
+                        if (sub.Length != 4 || !char.IsDigit(sub[0])) continue;
+                        try
+                        {
+                            using (var k = root.OpenSubKey(sub))
+                            {
+                                if (k == null) continue;
+                                string desc = (k.GetValue("DriverDesc") ?? "").ToString().Trim();
+                                if (string.IsNullOrEmpty(desc)) continue;
+                                ulong bytes = 0;
+                                object qw = k.GetValue("HardwareInformation.qwMemorySize");
+                                if (qw != null)
+                                {
+                                    if (qw is long) bytes = (ulong)(long)qw;
+                                    else if (qw is byte[] && ((byte[])qw).Length >= 8) bytes = BitConverter.ToUInt64((byte[])qw, 0);
+                                }
+                                if (bytes == 0)
+                                {
+                                    object m = k.GetValue("HardwareInformation.MemorySize");
+                                    if (m is int) bytes = (uint)(int)m;
+                                    else if (m is byte[] && ((byte[])m).Length >= 4) bytes = BitConverter.ToUInt32((byte[])m, 0);
+                                }
+                                if (bytes > 0 && !map.ContainsKey(desc)) map[desc] = bytes;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return map;
+        }
+
+        private static bool IsLikelyIntegratedGpu(string name)
+        {
+            string n = (name ?? "").ToLowerInvariant();
+            if (n.Contains("nvidia") || n.Contains("geforce") || n.Contains("rtx ") || n.Contains("gtx ") || n.Contains("quadro") || n.Contains("radeon rx")) return false;
+            return n.Contains("intel") || n.Contains("iris") || n.Contains("uhd") || n.Contains("arc(tm) 1") || n.Contains("arc(tm) graphics")
+                || n.Contains("adreno") || n.Contains("qualcomm") || n.Contains("radeon(tm) graphics") || n.Contains("vega") || n.Contains("radeon 7") || n.Contains("radeon 8");
+        }
+
+        // ---- GPU Telemetry (NVIDIA-SMI when present + 64-bit registry VRAM + WMI for Intel/AMD/Qualcomm) ----
         public static Dictionary<string, object> GetGpuTelemetry()
         {
             var gpus = new List<Dictionary<string, object>>();
+            var regVram = ReadRegistryGpuMemoryMap();
+            double totalRamMb = 0;
+            try
+            {
+                var mem = new Native.MEMORYSTATUSEX();
+                if (Native.GlobalMemoryStatusEx(mem))
+                    totalRamMb = mem.ullTotalPhys / (1024.0 * 1024.0);
+            }
+            catch { }
+
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Name, DriverVersion, AdapterRAM, CurrentRefreshRate, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController"))
                 {
                     foreach (ManagementObject o in s.Get())
                     {
+                        string gName = (o["Name"] ?? "GPU").ToString().Trim();
                         ulong vram = o["AdapterRAM"] != null ? Convert.ToUInt64(o["AdapterRAM"]) : 0;
+                        ulong regBytes;
+                        if (regVram.TryGetValue(gName, out regBytes) && regBytes > vram)
+                            vram = regBytes;
+
+                        double vramMb = Math.Round(vram / (1024.0 * 1024.0), 0);
+                        bool integrated = IsLikelyIntegratedGpu(gName);
+                        double sharedMemMb = (integrated && totalRamMb > 0 && !gName.ToLowerInvariant().Contains("virtual"))
+                            ? Math.Round(totalRamMb * 0.5, 0)
+                            : 0;
+
                         int w = o["CurrentHorizontalResolution"] != null ? Convert.ToInt32(o["CurrentHorizontalResolution"]) : 0;
                         int h = o["CurrentVerticalResolution"] != null ? Convert.ToInt32(o["CurrentVerticalResolution"]) : 0;
                         int hz = o["CurrentRefreshRate"] != null ? Convert.ToInt32(o["CurrentRefreshRate"]) : 0;
                         gpus.Add(new Dictionary<string, object>
                         {
-                            { "name", (o["Name"] ?? "GPU").ToString().Trim() },
+                            { "name", gName },
                             { "driver", (o["DriverVersion"] ?? "").ToString() },
-                            { "vramMb", Math.Round(vram / (1024.0 * 1024.0), 0) },
+                            { "vramMb", vramMb },
+                            { "sharedMemMb", sharedMemMb },
+                            { "isIntegrated", integrated },
                             { "resolution", (w > 0 && h > 0) ? (w + "x" + h + (hz > 0 ? " @ " + hz + "Hz" : "")) : "" }
                         });
                     }
@@ -184,40 +294,45 @@ namespace PulseApp
             }
             catch { }
 
-            // Try nvidia-smi for gaming laptops with NVIDIA RTX/GTX GPUs
+            // Try nvidia-smi only if present on system (avoids overhead on Intel/AMD/Qualcomm laptops)
             Dictionary<string, object> nvLive = null;
-            try
+            string nvPath = @"C:\Windows\System32\nvidia-smi.exe";
+            if (!File.Exists(nvPath)) nvPath = @"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe";
+            if (File.Exists(nvPath))
             {
-                var psi = new ProcessStartInfo("nvidia-smi.exe", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,clocks.gr --format=csv,noheader,nounits")
+                try
                 {
-                    RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
-                };
-                using (var p = Process.Start(psi))
-                {
-                    string outStr = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(2000);
-                    if (p.ExitCode == 0 && !string.IsNullOrWhiteSpace(outStr))
+                    var psi = new ProcessStartInfo(nvPath, "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,clocks.gr --format=csv,noheader,nounits")
                     {
-                        var first = outStr.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0].Split(',');
-                        if (first.Length >= 7)
+                        RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
+                    };
+                    using (var p = Process.Start(psi))
+                    {
+                        string outStr = p.StandardOutput.ReadToEnd();
+                        p.WaitForExit(2000);
+                        if (p.ExitCode == 0 && !string.IsNullOrWhiteSpace(outStr))
                         {
-                            nvLive = new Dictionary<string, object>
+                            var first = outStr.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0].Split(',');
+                            if (first.Length >= 7)
                             {
-                                { "name", first[0].Trim() },
-                                { "tempC", first[1].Trim() },
-                                { "utilPct", first[2].Trim() },
-                                { "memUsedMb", first[3].Trim() },
-                                { "memTotalMb", first[4].Trim() },
-                                { "powerW", first[5].Trim() },
-                                { "clockMhz", first[6].Trim() }
-                            };
+                                nvLive = new Dictionary<string, object>
+                                {
+                                    { "name", first[0].Trim() },
+                                    { "tempC", first[1].Trim() },
+                                    { "utilPct", first[2].Trim() },
+                                    { "memUsedMb", first[3].Trim() },
+                                    { "memTotalMb", first[4].Trim() },
+                                    { "powerW", first[5].Trim() },
+                                    { "clockMhz", first[6].Trim() }
+                                };
+                            }
                         }
                     }
                 }
+                catch { }
             }
-            catch { }
 
-            // Thermal zone WMI check (best-effort across laptops)
+            // Thermal zone WMI check (filter dummy ACPI zones < 18°C)
             var temps = new List<double>();
             try
             {
@@ -227,7 +342,7 @@ namespace PulseApp
                     {
                         double k = Convert.ToDouble(o["CurrentTemperature"]) / 10.0;
                         double c = Math.Round(k - 273.15, 1);
-                        if (c > 0 && c < 120) temps.Add(c);
+                        if (c >= 18.0 && c < 125.0) temps.Add(c);
                     }
                 }
             }
@@ -287,7 +402,7 @@ namespace PulseApp
             return info;
         }
 
-        // ---- Connected Displays / Monitors ----
+        // ---- Connected Displays / Monitors (native physical resolution via EnumDisplaySettings, avoids DPI virtualization) ----
         public static List<Dictionary<string, object>> GetDisplays()
         {
             var list = new List<Dictionary<string, object>>();
@@ -296,12 +411,39 @@ namespace PulseApp
                 int idx = 1;
                 foreach (var scr in Screen.AllScreens)
                 {
+                    int w = scr.Bounds.Width;
+                    int h = scr.Bounds.Height;
+                    int hz = 0;
+                    int bpp = scr.BitsPerPixel;
+                    int scalePct = 100;
+                    try
+                    {
+                        var dm = new DEVMODE();
+                        dm.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+                        if (EnumDisplaySettings(scr.DeviceName, ENUM_CURRENT_SETTINGS, ref dm))
+                        {
+                            if (dm.dmPelsWidth > 0 && dm.dmPelsHeight > 0)
+                            {
+                                if (w > 0 && dm.dmPelsWidth > w)
+                                    scalePct = (int)Math.Round((dm.dmPelsWidth * 100.0) / w);
+                                w = (int)dm.dmPelsWidth;
+                                h = (int)dm.dmPelsHeight;
+                            }
+                            hz = (int)dm.dmDisplayFrequency;
+                            if (dm.dmBitsPerPel > 0) bpp = (int)dm.dmBitsPerPel;
+                        }
+                    }
+                    catch { }
+
+                    string resStr = w + " × " + h + (hz > 0 ? " @ " + hz + "Hz" : "") + (scalePct != 100 ? " (" + scalePct + "% scale)" : "");
                     list.Add(new Dictionary<string, object>
                     {
                         { "name", "Display " + idx + (scr.Primary ? " (Primary)" : "") },
-                        { "resolution", scr.Bounds.Width + " × " + scr.Bounds.Height },
+                        { "resolution", resStr },
                         { "workArea", scr.WorkingArea.Width + " × " + scr.WorkingArea.Height },
-                        { "bpp", scr.BitsPerPixel + "-bit" },
+                        { "bpp", bpp + "-bit" },
+                        { "refreshHz", hz },
+                        { "scalePct", scalePct },
                         { "primary", scr.Primary }
                     });
                     idx++;
@@ -395,9 +537,10 @@ namespace PulseApp
             if ((bool)bat["hasBattery"])
             {
                 double hp = Convert.ToDouble(bat["healthPct"]);
-                if (hp >= 0 && hp < 65) { score -= 18; checks.Add(MakeCheck("Battery Health", "warn", hp + "% capacity (consider replacement soon)")); }
-                else if (hp >= 0 && hp < 82) { score -= 8; checks.Add(MakeCheck("Battery Health", "info", hp + "% of original design capacity")); }
-                else checks.Add(MakeCheck("Battery Health", "ok", hp >= 0 ? hp + "% capacity — great condition!" : bat["levelPct"] + "% charge"));
+                string hpStr = hp.ToString("0.0", CultureInfo.InvariantCulture);
+                if (hp >= 0 && hp < 65) { score -= 18; checks.Add(MakeCheck("Battery Health", "warn", hpStr + "% capacity (consider replacement soon)")); }
+                else if (hp >= 0 && hp < 82) { score -= 8; checks.Add(MakeCheck("Battery Health", "info", hpStr + "% of original design capacity")); }
+                else checks.Add(MakeCheck("Battery Health", "ok", hp >= 0 ? hpStr + "% capacity — great condition!" : bat["levelPct"] + "% charge"));
             }
             else
             {
@@ -405,9 +548,10 @@ namespace PulseApp
             }
 
             // Disk space check
-            if (minFreePct < 10) { score -= 22; checks.Add(MakeCheck("Free Storage", "warn", "Low space (" + Math.Round(minFreePct, 1) + "% free) — run Disk Radar!")); }
-            else if (minFreePct < 20) { score -= 10; checks.Add(MakeCheck("Free Storage", "info", Math.Round(minFreePct, 1) + "% free on tightest drive")); }
-            else checks.Add(MakeCheck("Free Storage", "ok", Math.Round(minFreePct, 1) + "%+ free space available"));
+            string freeStr = minFreePct.ToString("0.0", CultureInfo.InvariantCulture);
+            if (minFreePct < 10) { score -= 22; checks.Add(MakeCheck("Free Storage", "warn", "Low space (" + freeStr + "% free) — run Disk Radar!")); }
+            else if (minFreePct < 20) { score -= 10; checks.Add(MakeCheck("Free Storage", "info", freeStr + "% free on tightest drive")); }
+            else checks.Add(MakeCheck("Free Storage", "ok", freeStr + "%+ free space available"));
 
             // Physical disk SMART health
             bool badDisk = disks.Any(d => d["health"].ToString() != "Healthy" && d["health"].ToString() != "OK" && d["health"].ToString() != "Unknown");

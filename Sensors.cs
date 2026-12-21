@@ -164,6 +164,12 @@ namespace PulseApp
                         uint rc = o["RemainingCapacity"] != null ? Convert.ToUInt32(o["RemainingCapacity"]) : 0;
                         uint v = o["Voltage"] != null ? Convert.ToUInt32(o["Voltage"]) : 0;
 
+                        // Guard against ACPI 0xFFFFFFFF ("unknown") sentinel values on x86/ARM laptops
+                        if (cr == uint.MaxValue || cr > 500000u) cr = 0;
+                        if (dr == uint.MaxValue || dr > 500000u) dr = 0;
+                        if (rc == uint.MaxValue || rc > 500000u) rc = 0;
+                        if (v == uint.MaxValue || v > 60000u) v = 0;
+
                         chargeW += cr / 1000.0;
                         dischargeW += dr / 1000.0;
                         remWh += rc / 1000.0;
@@ -203,7 +209,8 @@ namespace PulseApp
                         else if (coarse > 200) c = coarse - 273.15;
                         else continue;
 
-                        if (c < 5 || c > 125) continue;
+                        // Filter out dummy/placeholder ACPI zones (e.g. static ~10.1°C on Intel Core Ultra)
+                        if (c < 18.0 || c > 125.0) continue;
                         c = Math.Round(c, 1);
                         if (throttle > 0) throttledZones++;
 
@@ -226,6 +233,112 @@ namespace PulseApp
                 }
             }
             catch { }
+
+            string tempSource = zones.Count > 0 ? "ACPI Thermal Zones" : "unavailable";
+            var fans = new List<Dictionary<string, object>>();
+            double cpuClockMhz = 0, gpuClockMhz = 0;
+
+            // 2a. Built-in self-contained hardware sensor bridge (in-process inside Pulse.exe — zero external apps!)
+            try
+            {
+                var hwSnap = HardwareBridge.Poll();
+                if (hwSnap != null && hwSnap.Available)
+                {
+                    cpuClockMhz = hwSnap.CpuClockMhz;
+                    gpuClockMhz = hwSnap.GpuClockMhz;
+                    if (hwSnap.Temps.Count > 0)
+                    {
+                        zones = hwSnap.Temps;
+                        tempSource = "Built-in Hardware Sensors";
+                    }
+                    if (hwSnap.Fans.Count > 0)
+                        fans = hwSnap.Fans;
+                }
+            }
+            catch { }
+
+            // 2b. MSAcpi_ThermalZoneTemperature fallback (works when elevated on OEMs with real ACPI zones)
+            if (zones.Count == 0)
+            {
+                try
+                {
+                    using (var s = new ManagementObjectSearcher(@"root\WMI", "SELECT InstanceName, CurrentTemperature FROM MSAcpi_ThermalZoneTemperature"))
+                    {
+                        foreach (ManagementObject o in s.Get())
+                        {
+                            double raw = o["CurrentTemperature"] != null ? Convert.ToDouble(o["CurrentTemperature"]) : 0;
+                            double c = Math.Round((raw / 10.0) - 273.15, 1);
+                            if (c < 18.0 || c > 125.0) continue;
+                            string inst = (o["InstanceName"] ?? "ACPI").ToString();
+                            zones.Add(new Dictionary<string, object>
+                            {
+                                { "name", inst.Replace(@"ACPI\ThermalZone\", "") },
+                                { "rawName", inst },
+                                { "tempC", c },
+                                { "throttle", 0 }
+                            });
+                        }
+                    }
+                    if (zones.Count > 0) tempSource = "MSAcpi Thermal Zones";
+                }
+                catch { }
+            }
+
+            // 2c. LibreHardwareMonitor / OpenHardwareMonitor WMI bridge (real CPU/GPU/SSD temps + fan RPM on ANY x86/x64 laptop)
+            foreach (string ns in new[] { @"root\LibreHardwareMonitor", @"root\OpenHardwareMonitor" })
+            {
+                bool foundInNs = false;
+                try
+                {
+                    using (var s = new ManagementObjectSearcher(ns, "SELECT Name, SensorType, Value, Parent FROM Sensor WHERE SensorType = 'Temperature' OR SensorType = 'Fan'"))
+                    {
+                        foreach (ManagementObject o in s.Get())
+                        {
+                            string sType = (o["SensorType"] ?? "").ToString();
+                            string sName = (o["Name"] ?? "").ToString().Trim();
+                            double val = o["Value"] != null ? Convert.ToDouble(o["Value"]) : 0;
+                            if (double.IsNaN(val) || double.IsInfinity(val)) continue;
+                            foundInNs = true;
+
+                            if (sType == "Temperature")
+                            {
+                                if (val < 18.0 || val > 125.0) continue;
+                                // Skip noisy individual duplicate "Core Distance to TjMax" readings
+                                if (sName.IndexOf("Distance to TjMax", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                                zones.Add(new Dictionary<string, object>
+                                {
+                                    { "name", sName },
+                                    { "rawName", (o["Parent"] ?? "") + "/" + sName },
+                                    { "tempC", Math.Round(val, 1) },
+                                    { "throttle", 0 }
+                                });
+                            }
+                            else if (sType == "Fan" && val >= 0 && val < 15000)
+                            {
+                                fans.Add(new Dictionary<string, object>
+                                {
+                                    { "name", sName },
+                                    { "rpm", Math.Round(val, 0) }
+                                });
+                            }
+                        }
+                    }
+                }
+                catch { }
+                if (foundInNs && zones.Count > 0)
+                {
+                    tempSource = ns.Contains("Libre") ? "LibreHardwareMonitor" : "OpenHardwareMonitor";
+                    break;
+                }
+            }
+
+            if (zones.Count > 0)
+            {
+                zones = zones.OrderByDescending(z => Convert.ToDouble(z["tempC"])).ToList();
+                maxTempC = Convert.ToDouble(zones.First()["tempC"]);
+                minTempC = Convert.ToDouble(zones.Last()["tempC"]);
+                avgTempC = Math.Round(zones.Average(z => Convert.ToDouble(z["tempC"])), 1);
+            }
 
             // 3. NVMe / SSD Temperature & Wear (requires Admin on Windows — fails gracefully if non-Admin)
             var ssdTemps = new List<Dictionary<string, object>>();
@@ -250,22 +363,28 @@ namespace PulseApp
             }
             catch { }
 
-            // 4. Optional PowerMeter counter (rare, desktop/laptop OEMs)
+            // 4. Real PowerMeter counter (Win32_PerfFormattedData_PowerMeterCounter_PowerMeter — works non-Admin on Win 11!)
             double sysPowerMeterW = -1;
-            try
+            foreach (string pmClass in new[] { "Win32_PerfFormattedData_PowerMeterCounter_PowerMeter", "Win32_PerfFormattedData_Counters_PowerMeter" })
             {
-                using (var s = new ManagementObjectSearcher("SELECT Name, Power FROM Win32_PerfFormattedData_Counters_PowerMeter"))
+                try
                 {
-                    foreach (ManagementObject o in s.Get())
+                    using (var s = new ManagementObjectSearcher("SELECT Name, Power FROM " + pmClass))
                     {
-                        double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
-                        if (mw > 0) { sysPowerMeterW = Math.Round(mw / 1000.0, 2); break; }
+                        foreach (ManagementObject o in s.Get())
+                        {
+                            string nm = (o["Name"] ?? "").ToString();
+                            if (nm.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
+                            double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
+                            if (mw > 0 && mw < 500000) { sysPowerMeterW = Math.Round(mw / 1000.0, 2); break; }
+                        }
                     }
                 }
+                catch { }
+                if (sysPowerMeterW > 0) break;
             }
-            catch { }
 
-            // 5. Hybrid live component power breakdown (EMI hardware rails -> battery-anchored/model estimate fallback)
+            // 5. Hybrid live component power breakdown (EMI hardware rails -> EnergyMeter WMI -> battery-anchored/model estimate)
             double cpuPct = cpuPctHint >= 0 ? Math.Max(0, Math.Min(100, cpuPctHint)) : SampleFastCpuPercent();
             double netMbps = netTotalBps > 0 ? (netTotalBps * 8.0) / 1000000.0 : 0.0;
             double gpuPct;
@@ -295,6 +414,11 @@ namespace PulseApp
             }
 
             var emi = PollEmiSnapshot();
+            if (emi.Status != "ok" || emi.Rails.Count == 0)
+            {
+                var wmiEmi = PollEnergyMeterFallback();
+                if (wmiEmi != null && wmiEmi.Rails.Count > 0) emi = wmiEmi;
+            }
             var breakdown = BuildPowerBreakdown(
                 emi, hasPower, discharging, dischargeW, sysPowerMeterW,
                 cpuPct, gpuPct, hasGpu, brightnessPct, hasBrightness, diskMBps, netMbps,
@@ -315,13 +439,18 @@ namespace PulseApp
                 { "remainingWh", Math.Round(remWh, 1) },
                 { "estRuntimeMin", estRuntimeMin },
                 { "sysPowerMeterW", sysPowerMeterW },
-                { "hasTemps", zones.Count > 0 },
+                { "hasTemps", zones.Count > 0 || ssdTemps.Count > 0 },
+                { "tempSource", tempSource },
+                { "cpuClockMhz", cpuClockMhz },
+                { "gpuClockMhz", gpuClockMhz },
+                { "needsAdminForTemps", (zones.Count == 0 && ssdTemps.Count == 0 && !Controls.IsElevated()) },
                 { "maxTempC", maxTempC },
                 { "avgTempC", avgTempC },
                 { "minTempC", minTempC },
                 { "throttledZones", throttledZones },
                 { "zoneCount", zones.Count },
                 { "zones", zones.Take(20).ToList() },
+                { "fans", fans.Take(10).ToList() },
                 { "ssdTemps", ssdTemps },
                 { "powerBreakdown", breakdown }
             };
@@ -476,10 +605,18 @@ namespace PulseApp
                         if (util <= 0) continue;
 
                         string eng = "other";
+                        string luid = "gpu0";
+                        int lIdx = name.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
+                        if (lIdx >= 0)
+                        {
+                            int endP = name.IndexOf("_phys_", lIdx, StringComparison.OrdinalIgnoreCase);
+                            if (endP > lIdx) luid = name.Substring(lIdx, endP - lIdx);
+                        }
                         int idx = name.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
                         if (idx >= 0) eng = name.Substring(idx + 8);
-                        if (!byEngine.ContainsKey(eng)) byEngine[eng] = 0;
-                        byEngine[eng] += util;
+                        string engKey = luid + "|" + eng;
+                        if (!byEngine.ContainsKey(engKey)) byEngine[engKey] = 0;
+                        byEngine[engKey] += util;
 
                         // Parse pid_XXXX_ from instance name
                         if (name.StartsWith("pid_", StringComparison.OrdinalIgnoreCase))
@@ -581,6 +718,46 @@ namespace PulseApp
             }
             catch { }
             return 0.0;
+        }
+
+        // ---- WMI EnergyMeter fallback (Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter, works non-Admin!) ----
+        private static EmiSnapshot PollEnergyMeterFallback()
+        {
+            try
+            {
+                var rails = new List<EmiRailReading>();
+                using (var s = new ManagementObjectSearcher("SELECT Name, Power FROM Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter"))
+                {
+                    foreach (ManagementObject o in s.Get())
+                    {
+                        string name = (o["Name"] ?? "").ToString().Trim();
+                        if (string.IsNullOrEmpty(name) || name.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
+                        double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
+                        if (mw < 0 || mw > 500000) continue;
+                        string cat = CategorizeRail(name);
+                        rails.Add(new EmiRailReading
+                        {
+                            Name = name,
+                            Category = cat,
+                            Color = ColorForCategory(cat),
+                            Watts = Math.Round(mw / 1000.0, 2)
+                        });
+                    }
+                }
+                if (rails.Count > 0)
+                {
+                    return new EmiSnapshot
+                    {
+                        Found = true,
+                        Status = "ok",
+                        DeviceCount = 1,
+                        Detail = "Windows PowerMeterCounter (RAPL)",
+                        Rails = rails.OrderByDescending(r => r.Watts).ToList()
+                    };
+                }
+            }
+            catch { }
+            return null;
         }
 
         // ---- Windows EMI (Energy Metering Interface) reader ----
@@ -930,15 +1107,58 @@ namespace PulseApp
         private static string CategorizeRail(string name)
         {
             string n = (name ?? "").ToLowerInvariant();
-            if (n.Contains("cpu") || n.Contains("core") || n.Contains("pkg") || n.Contains("package") || n.Contains("pp0") || n.Contains("oryon") || n.Contains("cluster")) return "cpu";
-            if (n.Contains("gpu") || n.Contains("gfx") || n.Contains("adreno") || n.Contains("pp1") || n.Contains("graphics")) return "gpu";
-            if (n.Contains("npu") || n.Contains("dsp") || n.Contains("cdsp") || n.Contains("neural") || n.Contains("ai")) return "npu";
+            // Check specific subdomains BEFORE "pkg" / "package" (e.g. RAPL_Package0_PP1 is iGPU, RAPL_Package0_DRAM is RAM)
+            if (n.Contains("psys") || n.Contains("platform") || n.Contains("total")) return "system";
+            if (n.Contains("pp1") || n.Contains("gpu") || n.Contains("gfx") || n.Contains("adreno") || n.Contains("graphics")) return "gpu";
+            if (n.Contains("npu") || n.Contains("dsp") || n.Contains("cdsp") || n.Contains("neural") || n.Contains("vpu") || n.Contains("ai")) return "npu";
             if (n.Contains("dram") || n.Contains("ram") || n.Contains("mem") || n.Contains("ddr")) return "ram";
             if (n.Contains("disp") || n.Contains("panel") || n.Contains("lcd") || n.Contains("oled") || n.Contains("backlight") || n.Contains("screen")) return "display";
             if (n.Contains("ssd") || n.Contains("nvme") || n.Contains("stor") || n.Contains("disk")) return "disk";
             if (n.Contains("wifi") || n.Contains("wlan") || n.Contains("net") || n.Contains("modem") || n.Contains("bt")) return "net";
-            if (n.Contains("soc") || n.Contains("sys") || n.Contains("total") || n.Contains("psys") || n.Contains("platform")) return "system";
+            if (n.Contains("pp0") || n.Contains("cpu") || n.Contains("core") || n.Contains("pkg") || n.Contains("package") || n.Contains("oryon") || n.Contains("cluster")) return "cpu";
+            if (n.Contains("soc") || n.Contains("sys")) return "system";
             return "other";
+        }
+
+        private static string FriendlyRailLabel(string rawName, string category)
+        {
+            if (string.IsNullOrEmpty(rawName)) return "Power Rail";
+            string n = rawName.ToLowerInvariant();
+            if (n.Contains("rapl_") && n.Contains("_pkg")) return "CPU Package (PKG)";
+            if (n.Contains("rapl_") && n.Contains("_pp0")) return "CPU Cores (PP0)";
+            if (n.Contains("rapl_") && n.Contains("_pp1")) return "Integrated GPU (PP1)";
+            if (n.Contains("rapl_") && n.Contains("_dram")) return "Memory (DRAM)";
+            if (n.Contains("rapl_") && n.Contains("_psys")) return "Platform (PSYS)";
+            return rawName;
+        }
+
+        private static string ExtractRaplPackagePrefix(string rawName)
+        {
+            if (string.IsNullOrEmpty(rawName)) return null;
+            int idx = rawName.IndexOf("_PKG", StringComparison.OrdinalIgnoreCase);
+            if (idx > 0) return rawName.Substring(0, idx);
+            idx = rawName.IndexOf("_PP0", StringComparison.OrdinalIgnoreCase);
+            if (idx > 0) return rawName.Substring(0, idx);
+            idx = rawName.IndexOf("_PP1", StringComparison.OrdinalIgnoreCase);
+            if (idx > 0) return rawName.Substring(0, idx);
+            idx = rawName.IndexOf("_DRAM", StringComparison.OrdinalIgnoreCase);
+            if (idx > 0) return rawName.Substring(0, idx);
+            idx = rawName.IndexOf("_PSYS", StringComparison.OrdinalIgnoreCase);
+            if (idx > 0) return rawName.Substring(0, idx);
+            return null;
+        }
+
+        private static bool IsRaplSubRailOfPackage(string rawName, HashSet<string> pkgPrefixes, bool hasPsys)
+        {
+            if (string.IsNullOrEmpty(rawName)) return false;
+            string n = rawName.ToLowerInvariant();
+            if (hasPsys && n.Contains("rapl_") && !n.Contains("_psys")) return true;
+            if (n.Contains("_pp0") || n.Contains("_pp1"))
+            {
+                string pfx = ExtractRaplPackagePrefix(rawName);
+                if (pfx != null && pkgPrefixes.Contains(pfx)) return true;
+            }
+            return false;
         }
 
         private static string ColorForCategory(string cat)
@@ -988,27 +1208,50 @@ namespace PulseApp
             {
                 mode = "measured";
                 sourceLabel = "EMI Hardware Rails";
-                double emiSum = emi.Rails.Sum(r => r.Watts);
-                double anchorTotal = (hasPower && discharging && dischargeW > 0.3) ? dischargeW : (sysPowerMeterW > 0 ? sysPowerMeterW : emiSum);
-                totalW = Math.Max(emiSum, anchorTotal);
+
+                // Avoid double-counting nested Intel/AMD RAPL domains (PSYS > PKG > PP0/PP1)
+                bool hasPsys = emi.Rails.Any(r => (r.Name ?? "").IndexOf("_PSYS", StringComparison.OrdinalIgnoreCase) >= 0);
+                var pkgPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in emi.Rails)
+                {
+                    if ((r.Name ?? "").IndexOf("_PKG", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        string pfx = ExtractRaplPackagePrefix(r.Name);
+                        if (pfx != null) pkgPrefixes.Add(pfx);
+                    }
+                }
+
+                double topLevelSum = 0.0;
+                foreach (var r in emi.Rails)
+                {
+                    if (!IsRaplSubRailOfPackage(r.Name, pkgPrefixes, hasPsys))
+                        topLevelSum += r.Watts;
+                }
+
+                double anchorTotal = (hasPower && discharging && dischargeW > 0.3) ? dischargeW : (sysPowerMeterW > 0 ? sysPowerMeterW : topLevelSum);
+                totalW = Math.Max(topLevelSum, anchorTotal);
                 anchored = totalW > 0;
 
                 foreach (var r in emi.Rails.Take(12))
                 {
+                    bool isSub = IsRaplSubRailOfPackage(r.Name, pkgPrefixes, hasPsys);
                     double pct = totalW > 0 ? Math.Round((r.Watts / totalW) * 100.0, 1) : 0;
+                    string label = FriendlyRailLabel(r.Name, r.Category);
+                    string detail = isSub ? (r.Name + " · incl. in PKG") : ("Measured · " + r.Name);
                     components.Add(new Dictionary<string, object>
                     {
                         { "key", r.Category },
-                        { "label", r.Name },
-                        { "detail", "Measured EMI rail" },
+                        { "label", label },
+                        { "detail", detail },
                         { "watts", Math.Round(r.Watts, 2) },
                         { "sharePct", pct },
                         { "color", r.Color },
-                        { "measured", true }
+                        { "measured", true },
+                        { "isSubRail", isSub }
                     });
                 }
 
-                double remainder = totalW - emiSum;
+                double remainder = totalW - topLevelSum;
                 if (remainder > 0.25 && hasPower && discharging && dischargeW > 0.3)
                 {
                     components.Add(new Dictionary<string, object>
@@ -1019,11 +1262,12 @@ namespace PulseApp
                         { "watts", Math.Round(remainder, 2) },
                         { "sharePct", Math.Round((remainder / totalW) * 100.0, 1) },
                         { "color", "#94a3b8" },
-                        { "measured", false }
+                        { "measured", false },
+                        { "isSubRail", false }
                     });
                 }
 
-                note = "Live hardware energy counters from Windows EMI (" + emi.Detail + ").";
+                note = "Live hardware energy counters from Windows EMI (" + emi.Detail + "). Nested RAPL sub-rails (PP0/PP1) are shown for detail without double-counting.";
             }
             else
             {

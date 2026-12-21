@@ -134,6 +134,8 @@ namespace PulseApp
             string logFile = Path.Combine(logDir, "pulse.log");
             string sessionFile = Path.Combine(logDir, "session.txt");
             try { Directory.CreateDirectory(logDir); } catch { }
+            HardwareBridge.InstallResolver();
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => { try { HardwareBridge.Shutdown(); } catch { } };
 
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
@@ -693,6 +695,17 @@ namespace PulseApp
             {
                 int i;
                 if (int.TryParse(v.ToString(), out i)) return i;
+            }
+            return def;
+        }
+
+        private static bool GetBool(Dictionary<string, object> d, string k, bool def = false)
+        {
+            object v;
+            if (d != null && d.TryGetValue(k, out v) && v != null)
+            {
+                bool b;
+                if (bool.TryParse(v.ToString(), out b)) return b;
             }
             return def;
         }
@@ -1271,7 +1284,7 @@ namespace PulseApp
                     { "singleFileReady", hasEmbeddedUi },
                     { "arch", Environment.Is64BitProcess ? "64-bit" : "32-bit" },
                     { "os64", Environment.Is64BitOperatingSystem },
-                    { "osVersion", Environment.OSVersion.VersionString },
+                    { "osVersion", GetRealOsVersion() },
                     { "machine", Environment.MachineName }
                 });
                 return;
@@ -1364,6 +1377,26 @@ namespace PulseApp
             {
                 var body = ReadBody(req);
                 SendJson(res, 200, DriverHub.InstallWuUpdate(GetStr(body, "updateId", "")));
+                return;
+            }
+            if (path == "/api/drivers/auto-update" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                bool incFw = GetBool(body, "includeFirmware", true);
+                bool incCat = GetBool(body, "includeCatalog", true);
+                bool incWu = GetBool(body, "includeWu", true);
+                SendJson(res, 200, DriverHub.StartAutoUpdate(incFw, incCat, incWu));
+                return;
+            }
+            if (path == "/api/drivers/catalog-install" && req.HttpMethod == "POST")
+            {
+                var body = ReadBody(req);
+                SendJson(res, 200, DriverHub.StartCatalogInstall(GetStr(body, "updateId", "")));
+                return;
+            }
+            if (path == "/api/drivers/reboot" && req.HttpMethod == "POST")
+            {
+                SendJson(res, 200, DriverHub.RestartComputer());
                 return;
             }
 
@@ -1465,6 +1498,38 @@ namespace PulseApp
             }
         }
 
+        private static string _osName = null;
+        private static string GetRealOsVersion()
+        {
+            if (_osName != null) return _osName;
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                {
+                    if (key != null)
+                    {
+                        string prod = (key.GetValue("ProductName") ?? "Windows").ToString();
+                        string disp = (key.GetValue("DisplayVersion") ?? "").ToString();
+                        string buildStr = (key.GetValue("CurrentBuild") ?? key.GetValue("CurrentBuildNumber") ?? "").ToString();
+                        object ubr = key.GetValue("UBR");
+                        int buildNum = 0;
+                        int.TryParse(buildStr, out buildNum);
+                        if (buildNum >= 22000 && prod.Contains("Windows 10"))
+                            prod = prod.Replace("Windows 10", "Windows 11");
+                        string arch = Environment.Is64BitOperatingSystem
+                            ? ((Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ?? Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") ?? "x64").ToUpperInvariant().Contains("ARM") ? "ARM64" : "x64")
+                            : "x86";
+                        string bFull = ubr != null ? (buildStr + "." + ubr.ToString()) : buildStr;
+                        _osName = string.Format("{0}{1} ({2}, build {3})", prod, string.IsNullOrEmpty(disp) ? "" : " " + disp, arch, bFull);
+                        return _osName;
+                    }
+                }
+            }
+            catch { }
+            _osName = Environment.OSVersion.VersionString;
+            return _osName;
+        }
+
         private static Dictionary<string, object> GetMetrics()
         {
             double cpu = SampleCpuPercent();
@@ -1544,7 +1609,7 @@ namespace PulseApp
                 { "cpuName", _cpuName },
                 { "cores", Environment.ProcessorCount },
                 { "coreLoads", Controls.SamplePerCoreCpu() },
-                { "os", Environment.OSVersion.VersionString },
+                { "os", GetRealOsVersion() },
                 { "uptime", uptimeStr },
                 { "processCount", procCount },
                 { "cpuPct", cpu },
@@ -2115,15 +2180,17 @@ namespace PulseApp
         private static string BuildSystemSummaryText()
         {
             var m = GetMetrics();
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
             sb.AppendLine("=== Pulse System Summary ===");
             sb.AppendLine("Host: " + m["host"] + " (" + m["user"] + ")");
-            sb.AppendLine("CPU: " + m["cpuName"] + " (" + m["cores"] + " logical cores) — " + m["cpuPct"] + "%");
-            sb.AppendLine("RAM: " + m["memUsedGb"] + " / " + m["memTotalGb"] + " GB (" + m["memPct"] + "%)");
+            sb.AppendLine("OS: " + m["os"]);
+            sb.AppendLine("CPU: " + m["cpuName"] + " (" + m["cores"] + " logical cores) — " + Convert.ToDouble(m["cpuPct"]).ToString("0.0", ic) + "%");
+            sb.AppendLine("RAM: " + Convert.ToDouble(m["memUsedGb"]).ToString("0.00", ic) + " / " + Convert.ToDouble(m["memTotalGb"]).ToString("0.00", ic) + " GB (" + Convert.ToDouble(m["memPct"]).ToString("0.#", ic) + "%)");
             sb.AppendLine("Uptime: " + m["uptime"] + " | Processes: " + m["processCount"]);
             sb.AppendLine("Local IP: " + m["localIp"]);
             foreach (var d in (List<Dictionary<string, object>>)m["drives"])
-                sb.AppendLine("Disk " + d["name"] + ": " + d["usedGb"] + " / " + d["totalGb"] + " GB (" + d["pct"] + "%)");
+                sb.AppendLine("Disk " + d["name"] + ": " + Convert.ToDouble(d["usedGb"]).ToString("0.0", ic) + " / " + Convert.ToDouble(d["totalGb"]).ToString("0.0", ic) + " GB (" + Convert.ToDouble(d["pct"]).ToString("0.0", ic) + "%)");
             return sb.ToString();
         }
 
