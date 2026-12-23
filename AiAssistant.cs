@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
+using Microsoft.Win32.SafeHandles;
 
 namespace PulseApp
 {
@@ -13,6 +16,9 @@ namespace PulseApp
     {
         private static readonly object _pathLock = new object();
         private static readonly object _procLock = new object();
+        private static readonly object _workerLock = new object();
+        private static readonly object _jsonLock = new object();
+        private static readonly UTF8Encoding _utf8NoBom = new UTF8Encoding(false);
         private static string _cachedAgyPath = null;
         private static List<Dictionary<string, object>> _cachedModels = null;
         private static DateTime _modelsCachedAt = DateTime.MinValue;
@@ -21,6 +27,212 @@ namespace PulseApp
         private static string _cachedDefaultModel = "CLI default";
         private static Process _activeChatProc = null;
         private static volatile bool _chatCancelled = false;
+
+        // Persistent warm stream-json worker state (raw Win32 pipes avoid .NET Framework UTF-8 BOM on stdin)
+        private static RawChildProcess _workerProc = null;
+        private static string _workerModel = "";
+        private static bool _workerWebEnabled = true;
+        private static string _workerConvId = "";
+        private static string _workerAddDir = "";
+        private static int _workerTurnCount = 0;
+        private static bool _workerBusy = false;
+        private static bool _workerReady = false;
+        private static readonly ManualResetEventSlim _workerInitEvent = new ManualResetEventSlim(false);
+        private static string _workerInitError = null;
+        private static readonly Queue<string> _workerPendingLines = new Queue<string>();
+
+        private sealed class RawChildProcess : IDisposable
+        {
+            [StructLayout(LayoutKind.Sequential)]
+            private struct SECURITY_ATTRIBUTES
+            {
+                public int nLength;
+                public IntPtr lpSecurityDescriptor;
+                public bool bInheritHandle;
+            }
+
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            private struct STARTUPINFO
+            {
+                public int cb;
+                public string lpReserved;
+                public string lpDesktop;
+                public string lpTitle;
+                public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+                public short wShowWindow, cbReserved2;
+                public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct PROCESS_INFORMATION
+            {
+                public IntPtr hProcess, hThread;
+                public int dwProcessId, dwThreadId;
+            }
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool CreatePipe(out SafeFileHandle hReadPipe, out SafeFileHandle hWritePipe, ref SECURITY_ATTRIBUTES lpPipeAttributes, int nSize);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool SetHandleInformation(SafeFileHandle hObject, uint dwMask, uint dwFlags);
+
+            [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            private static extern bool CreateProcess(
+                string lpApplicationName,
+                StringBuilder lpCommandLine,
+                IntPtr lpProcessAttributes,
+                IntPtr lpThreadAttributes,
+                bool bInheritHandles,
+                uint dwCreationFlags,
+                IntPtr lpEnvironment,
+                string lpCurrentDirectory,
+                ref STARTUPINFO lpStartupInfo,
+                out PROCESS_INFORMATION lpProcessInformation);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool CloseHandle(IntPtr hObject);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+            private const uint HANDLE_FLAG_INHERIT = 1;
+            private const int STARTF_USESTDHANDLES = 0x00000100;
+            private const int STARTF_USESHOWWINDOW = 0x00000001;
+            private const uint CREATE_NO_WINDOW = 0x08000000;
+            private const uint STILL_ACTIVE = 259;
+
+            private IntPtr _hProcess = IntPtr.Zero;
+            private readonly object _stateLock = new object();
+            public int Pid { get; private set; }
+            public FileStream Stdin { get; private set; }
+            public StreamReader Stdout { get; private set; }
+            private FileStream _stderrStream;
+            private bool _disposed = false;
+
+            public static RawChildProcess Start(string exePath, string arguments)
+            {
+                var sa = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)), bInheritHandle = true };
+                SafeFileHandle inR = null, inW = null, outR = null, outW = null, errR = null, errW = null;
+                try
+                {
+                    if (!CreatePipe(out inR, out inW, ref sa, 0)) throw new IOException("CreatePipe(stdin) failed: " + Marshal.GetLastWin32Error());
+                    if (!CreatePipe(out outR, out outW, ref sa, 0)) throw new IOException("CreatePipe(stdout) failed: " + Marshal.GetLastWin32Error());
+                    if (!CreatePipe(out errR, out errW, ref sa, 0)) throw new IOException("CreatePipe(stderr) failed: " + Marshal.GetLastWin32Error());
+                    SetHandleInformation(inW, HANDLE_FLAG_INHERIT, 0);
+                    SetHandleInformation(outR, HANDLE_FLAG_INHERIT, 0);
+                    SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0);
+
+                    var si = new STARTUPINFO();
+                    si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+                    si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+                    si.wShowWindow = 0;
+                    si.hStdInput = inR.DangerousGetHandle();
+                    si.hStdOutput = outW.DangerousGetHandle();
+                    si.hStdError = errW.DangerousGetHandle();
+
+                    var cmdLine = new StringBuilder(QuoteArg(exePath) + (string.IsNullOrEmpty(arguments) ? "" : " " + arguments));
+                    PROCESS_INFORMATION pi;
+                    if (!CreateProcess(exePath, cmdLine, IntPtr.Zero, IntPtr.Zero, true, CREATE_NO_WINDOW, IntPtr.Zero, null, ref si, out pi))
+                        throw new InvalidOperationException("CreateProcess(agy.exe) failed: Win32 error " + Marshal.GetLastWin32Error());
+
+                    CloseHandle(pi.hThread);
+                    inR.Close(); inR = null;
+                    outW.Close(); outW = null;
+                    errW.Close(); errW = null;
+
+                    var child = new RawChildProcess
+                    {
+                        _hProcess = pi.hProcess,
+                        Pid = pi.dwProcessId,
+                        Stdin = new FileStream(inW, FileAccess.Write, 4096, false),
+                        Stdout = new StreamReader(new FileStream(outR, FileAccess.Read, 4096, false), _utf8NoBom),
+                        _stderrStream = new FileStream(errR, FileAccess.Read, 4096, false)
+                    };
+                    inW = null; outR = null; errR = null;
+
+                    // Drain stderr asynchronously so pipe buffer can never stall agy.exe
+                    var errFs = child._stderrStream;
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        try
+                        {
+                            byte[] buf = new byte[4096];
+                            while (errFs.Read(buf, 0, buf.Length) > 0) { }
+                        }
+                        catch { }
+                    });
+                    return child;
+                }
+                catch
+                {
+                    if (inR != null) inR.Close();
+                    if (inW != null) inW.Close();
+                    if (outR != null) outR.Close();
+                    if (outW != null) outW.Close();
+                    if (errR != null) errR.Close();
+                    if (errW != null) errW.Close();
+                    throw;
+                }
+            }
+
+            public bool HasExited
+            {
+                get
+                {
+                    lock (_stateLock)
+                    {
+                        if (_disposed || _hProcess == IntPtr.Zero) return true;
+                        uint code;
+                        if (!GetExitCodeProcess(_hProcess, out code)) return true;
+                        return code != STILL_ACTIVE;
+                    }
+                }
+            }
+
+            public void KillTree()
+            {
+                int pid;
+                IntPtr hp;
+                lock (_stateLock)
+                {
+                    pid = Pid;
+                    hp = _hProcess;
+                }
+                if (pid > 0)
+                {
+                    try
+                    {
+                        var tk = Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + pid)
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        });
+                        if (tk != null) tk.WaitForExit(3000);
+                    }
+                    catch
+                    {
+                        try { if (hp != IntPtr.Zero) TerminateProcess(hp, 1); } catch { }
+                    }
+                }
+                Dispose();
+            }
+
+            public void Dispose()
+            {
+                lock (_stateLock)
+                {
+                    if (_disposed) return;
+                    _disposed = true;
+                    try { if (Stdin != null) Stdin.Dispose(); } catch { }
+                    try { if (Stdout != null) Stdout.Dispose(); } catch { }
+                    try { if (_stderrStream != null) _stderrStream.Dispose(); } catch { }
+                    if (_hProcess != IntPtr.Zero) { CloseHandle(_hProcess); _hProcess = IntPtr.Zero; }
+                }
+            }
+        }
 
         private const int MaxUploadBytes = 15 * 1024 * 1024;
 
@@ -352,25 +564,93 @@ namespace PulseApp
                 if (_activeChatProc != null)
                 {
                     _chatCancelled = true;
-                    try
-                    {
-                        int pid = _activeChatProc.Id;
-                        var tk = Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + pid)
-                        {
-                            UseShellExecute = false,
-                            CreateNoWindow = true
-                        });
-                        if (tk != null) tk.WaitForExit(3000);
-                    }
-                    catch
-                    {
-                        try { _activeChatProc.Kill(); } catch { }
-                    }
+                    KillProcessTree(_activeChatProc);
                     _activeChatProc = null;
                     cancelled = true;
                 }
             }
+            lock (_workerLock)
+            {
+                if (_workerBusy && _workerProc != null)
+                {
+                    _chatCancelled = true;
+                    _workerProc.KillTree();
+                    ResetWorkerLocked();
+                    cancelled = true;
+                }
+            }
             return new Dictionary<string, object> { { "ok", true }, { "cancelled", cancelled } };
+        }
+
+        public static void Shutdown()
+        {
+            lock (_procLock)
+            {
+                if (_activeChatProc != null)
+                {
+                    KillProcessTree(_activeChatProc);
+                    _activeChatProc = null;
+                }
+            }
+            lock (_workerLock)
+            {
+                KillWorkerLocked();
+            }
+        }
+
+        private static void KillProcessTree(Process proc)
+        {
+            if (proc == null) return;
+            try
+            {
+                if (proc.HasExited) return;
+                int pid = proc.Id;
+                var tk = Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + pid)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                if (tk != null) tk.WaitForExit(3000);
+            }
+            catch
+            {
+                try { proc.Kill(); } catch { }
+            }
+            try { proc.Dispose(); } catch { }
+        }
+
+        private static void ResetWorkerLocked()
+        {
+            _workerProc = null;
+            _workerConvId = "";
+            _workerTurnCount = 0;
+            _workerReady = false;
+            _workerInitError = null;
+            _workerPendingLines.Clear();
+            _workerInitEvent.Set();
+        }
+
+        private static void KillWorkerLocked()
+        {
+            var p = _workerProc;
+            _workerProc = null;
+            _workerConvId = "";
+            _workerTurnCount = 0;
+            _workerReady = false;
+            _workerInitError = null;
+            _workerPendingLines.Clear();
+            _workerInitEvent.Set();
+            if (p != null) p.KillTree();
+        }
+
+        private static string SerializeJson(object obj)
+        {
+            lock (_jsonLock) { return _json.Serialize(obj); }
+        }
+
+        private static Dictionary<string, object> DeserializeJsonDict(string raw)
+        {
+            lock (_jsonLock) { return _json.Deserialize<Dictionary<string, object>>(raw); }
         }
 
         private static string GetStr(Dictionary<string, object> d, string k, string def)
@@ -405,7 +685,7 @@ namespace PulseApp
                         if (lwt == _settingsLastWriteUtc && !string.IsNullOrEmpty(_cachedDefaultModel))
                             return _cachedDefaultModel;
                     }
-                    var d = _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(settingsPath, Encoding.UTF8));
+                    var d = DeserializeJsonDict(File.ReadAllText(settingsPath, Encoding.UTF8));
                     object mv;
                     if (d != null && d.TryGetValue("model", out mv) && mv != null)
                     {
@@ -679,7 +959,7 @@ namespace PulseApp
             return s.Length <= maxLen ? s : s.Substring(0, maxLen);
         }
 
-        private static string BuildPrompt(Dictionary<string, object> body, bool webEnabled, string conversationId, string token)
+        private static string BuildPrompt(Dictionary<string, object> body, bool webEnabled, string conversationId, bool isWarmFollowUp)
         {
             string question = GetStr(body, "question", "").Trim();
             if (string.IsNullOrEmpty(question)) question = "Analyze the attached file(s).";
@@ -687,12 +967,12 @@ namespace PulseApp
             string screenContext = "";
             object scObj;
             if (body != null && body.TryGetValue("screenContext", out scObj) && scObj != null)
-                screenContext = _json.Serialize(scObj);
+                screenContext = SerializeJson(scObj);
 
             string snapshot = "";
             object snObj;
             if (body != null && body.TryGetValue("telemetrySnapshot", out snObj) && snObj != null)
-                snapshot = snObj is string ? snObj.ToString() : _json.Serialize(snObj);
+                snapshot = snObj is string ? snObj.ToString() : SerializeJson(snObj);
 
             var attachSb = new StringBuilder();
             object aObj;
@@ -713,7 +993,7 @@ namespace PulseApp
 
             var histSb = new StringBuilder();
             object hObj;
-            if (string.IsNullOrEmpty(conversationId) && body != null && body.TryGetValue("history", out hObj) && hObj is System.Collections.IEnumerable && !(hObj is string))
+            if (!isWarmFollowUp && string.IsNullOrEmpty(conversationId) && body != null && body.TryGetValue("history", out hObj) && hObj is System.Collections.IEnumerable && !(hObj is string))
             {
                 var items = new List<Dictionary<string, object>>();
                 foreach (object item in (System.Collections.IEnumerable)hObj)
@@ -726,57 +1006,68 @@ namespace PulseApp
                 {
                     var d = items[i];
                     string role = GetStr(d, "role", "user") == "assistant" ? "ASSISTANT" : "USER";
-                    histSb.AppendLine(role + ": " + Truncate(GetStr(d, "text", ""), 550));
+                    histSb.AppendLine(role + ": " + Truncate(GetStr(d, "text", ""), 500));
                 }
+            }
+
+            var pb = new StringBuilder();
+            if (isWarmFollowUp)
+            {
+                // Keep follow-up prompts super lean for fast cache-hit responses
+                if (!string.IsNullOrEmpty(screenContext))
+                    pb.AppendLine("[Context: " + Truncate(screenContext, 260) + "]");
+                if (!string.IsNullOrEmpty(snapshot))
+                {
+                    pb.AppendLine("[Live PC snapshot — use only if relevant to the question:]");
+                    pb.AppendLine(Truncate(snapshot, 1400));
+                }
+                if (attachSb.Length > 0)
+                {
+                    pb.AppendLine("[Attached files — call read_file if needed:]");
+                    pb.AppendLine(attachSb.ToString().TrimEnd());
+                }
+                pb.AppendLine();
+                pb.AppendLine(Truncate(question, 2500));
+                return Truncate(pb.ToString(), 5000);
             }
 
             string serverMeta = "Host=" + Environment.MachineName
                 + " | OS=" + Program.GetRealOsVersion()
-                + " | LogicalCores=" + Environment.ProcessorCount
-                + " | 64BitOS=" + Environment.Is64BitOperatingSystem;
+                + " | Cores=" + Environment.ProcessorCount;
             string mediaDir = GetChatMediaDir();
 
-            var pb = new StringBuilder();
-            pb.AppendLine("You are SysDeck Copilot, powered by the full local Antigravity engine (`agy.exe`) on the user's Windows PC.");
+            pb.AppendLine("You are SysDeck Copilot inside the user's Windows hardware monitor.");
             if (webEnabled)
             {
-                pb.AppendLine("You have the FULL local Antigravity Desktop toolset enabled:");
-                pb.AppendLine("- Live web search (`search_web`) — use it freely to research driver updates, Event Log IDs, laptop BIOS/firmware notes, power tweaks, benchmarks, prices, or any external question.");
-                pb.AppendLine("- All configured MCP servers & plugins (e.g., `firecrawl`, `levels-fyi`, `gmail`, `gdrive`, `playwright-brave-ext`, `local-ai`, `gemini-api`).");
-                pb.AppendLine("- Multimodal file reading (`read_file` works on images, PDFs, logs, CSVs, docs, audio, video).");
-                pb.AppendLine("- File creation (`write_file`) and image generation (`invoke_subagent` with `TypeName: \"image-generator\"`). Save or copy any generated/exported image into `" + mediaDir + "` and embed it using Markdown `![alt](file:///" + mediaDir.Replace('\\', '/') + "/<filename>)`.");
-                pb.AppendLine("- Always cite web sources as clickable Markdown links `[Source](https://...)`.");
+                pb.AppendLine("Tools are enabled (web search, file reading, MCPs). Answer non-PC questions directly with a quick search when needed—ignore PC telemetry unless relevant. Cite web sources as clickable Markdown links `[Source](https://...)`. If generating/saving an image, save it into `" + mediaDir + "` and embed `![alt](file:///" + mediaDir.Replace('\\', '/') + "/<filename>)`.");
             }
             else
             {
-                pb.AppendLine("Snapshot-only mode is ON: answer concisely from the live SysDeck telemetry snapshot and any attached files.");
+                pb.AppendLine("Snapshot-only mode: answer concisely from the live PC snapshot and attached files without web search.");
             }
-            pb.AppendLine("Use the live telemetry snapshot as primary context for this PC's state. Format with crisp Markdown (headings, bullets, tables, code blocks, links, inline images). Do NOT output JSON.");
+            pb.AppendLine("Format with crisp Markdown (no JSON). Be concise and direct.");
             pb.AppendLine();
-            pb.AppendLine("=== HOST ===");
-            pb.AppendLine(serverMeta);
-            if (!string.IsNullOrEmpty(screenContext))
-                pb.AppendLine("Screen Context: " + Truncate(screenContext, 600));
-            pb.AppendLine();
-            pb.AppendLine(string.IsNullOrEmpty(conversationId) ? "=== LIVE SYSDECK TELEMETRY ===" : "=== UPDATED LIVE SYSDECK TELEMETRY ===");
-            pb.AppendLine(Truncate(snapshot, string.IsNullOrEmpty(conversationId) ? 9500 : 6500));
+            pb.AppendLine("HOST: " + serverMeta + (!string.IsNullOrEmpty(screenContext) ? " | UI=" + Truncate(screenContext, 260) : ""));
+            if (!string.IsNullOrEmpty(snapshot))
+            {
+                pb.AppendLine("PC TELEMETRY (use only if relevant):");
+                pb.AppendLine(Truncate(snapshot, 4500));
+            }
             if (attachSb.Length > 0)
             {
-                pb.AppendLine();
-                pb.AppendLine("=== ATTACHED USER FILES (call read_file on each path you need to inspect) ===");
+                pb.AppendLine("ATTACHED FILES (call read_file on paths you need):");
                 pb.AppendLine(attachSb.ToString().TrimEnd());
             }
             if (histSb.Length > 0)
             {
-                pb.AppendLine();
-                pb.AppendLine("=== RECENT CHAT ===");
+                pb.AppendLine("RECENT CHAT:");
                 pb.AppendLine(histSb.ToString().TrimEnd());
             }
             pb.AppendLine();
-            pb.AppendLine("=== USER REQUEST ===");
-            pb.AppendLine(Truncate(question, 2000));
+            pb.AppendLine("USER REQUEST:");
+            pb.AppendLine(Truncate(question, 2500));
 
-            return Truncate(pb.ToString(), 17500);
+            return Truncate(pb.ToString(), 11000);
         }
 
         private static Dictionary<string, object> ExtractJsonObject(string raw)
@@ -787,7 +1078,7 @@ namespace PulseApp
             cleaned = Regex.Replace(cleaned, @"\s*```$", "");
             try
             {
-                return _json.Deserialize<Dictionary<string, object>>(cleaned);
+                return DeserializeJsonDict(cleaned);
             }
             catch
             {
@@ -795,100 +1086,462 @@ namespace PulseApp
                 int last = cleaned.LastIndexOf('}');
                 if (first >= 0 && last > first)
                 {
-                    try { return _json.Deserialize<Dictionary<string, object>>(cleaned.Substring(first, last - first + 1)); }
+                    try { return DeserializeJsonDict(cleaned.Substring(first, last - first + 1)); }
                     catch { }
                 }
             }
             return null;
         }
 
-        private static Dictionary<string, object> RunAgyChat(string prompt, int timeoutSec, string model, string conversationId, bool webEnabled)
+        private static string FormatToolPhase(string toolName)
         {
-            string agyPath = ResolveAgyPath();
-            if (string.IsNullOrEmpty(agyPath))
-                throw new InvalidOperationException("Local agy.exe not found. Install Google Antigravity CLI or add it to PATH.");
+            if (string.IsNullOrEmpty(toolName)) return "Running tool...";
+            string t = toolName.ToLowerInvariant();
+            if (t.Contains("search_web") || t.Contains("firecrawl_search")) return "Searching the web...";
+            if (t.Contains("firecrawl_scrape") || t.Contains("read_url")) return "Reading web page...";
+            if (t.Contains("read_file") || t.Contains("view_file")) return "Reading file...";
+            if (t.Contains("write_file") || t.Contains("edit_file")) return "Writing file...";
+            if (t.Contains("invoke_subagent") || t.Contains("image")) return "Generating / delegating...";
+            if (t.Contains("run_command")) return "Running command...";
+            return "Running " + toolName + "...";
+        }
 
+        private static bool IsWorkerAliveLocked()
+        {
+            if (_workerProc == null) return false;
+            try { return !_workerProc.HasExited; }
+            catch { return false; }
+        }
+
+        private static string BuildWorkerArgs(string model, bool webEnabled, string resumeConvId, string mediaDir)
+        {
             var argSb = new StringBuilder();
             if (!string.IsNullOrEmpty(model) && IsSafeModelId(model))
                 argSb.Append(QuoteArg("--model")).Append(' ').Append(QuoteArg(model)).Append(' ');
             if (webEnabled)
                 argSb.Append(QuoteArg("--mode")).Append(' ').Append(QuoteArg("auto")).Append(' ');
-            argSb.Append(QuoteArg("--output-format")).Append(' ').Append(QuoteArg("json")).Append(' ');
+            argSb.Append(QuoteArg("--input-format")).Append(' ').Append(QuoteArg("stream-json")).Append(' ');
+            argSb.Append(QuoteArg("--output-format")).Append(' ').Append(QuoteArg("stream-json")).Append(' ');
             argSb.Append(QuoteArg("--disable-slash-commands")).Append(' ');
-            argSb.Append(QuoteArg("--add-dir")).Append(' ').Append(QuoteArg(GetChatMediaDir())).Append(' ');
-            argSb.Append(QuoteArg("--print-timeout")).Append(' ').Append(QuoteArg(timeoutSec + "s")).Append(' ');
-            if (IsSafeConversationId(conversationId))
-                argSb.Append(QuoteArg("--conversation")).Append(' ').Append(QuoteArg(conversationId)).Append(' ');
-            // CRITICAL: keep -p <prompt> LAST
-            argSb.Append(QuoteArg("-p")).Append(' ').Append(QuoteArg(prompt));
+            argSb.Append(QuoteArg("--add-dir")).Append(' ').Append(QuoteArg(mediaDir)).Append(' ');
+            if (IsSafeConversationId(resumeConvId))
+                argSb.Append(QuoteArg("--conversation")).Append(' ').Append(QuoteArg(resumeConvId));
+            return argSb.ToString().TrimEnd();
+        }
 
-            var psi = new ProcessStartInfo(agyPath, argSb.ToString())
+        private static void StartWorkerInitLocked(string agyPath, string model, bool webEnabled, string resumeConvId, string mediaDir)
+        {
+            KillWorkerLocked();
+            _workerInitEvent.Reset();
+            _workerInitError = null;
+            _workerReady = false;
+            _workerModel = model ?? "";
+            _workerWebEnabled = webEnabled;
+            _workerAddDir = mediaDir;
+            _workerConvId = resumeConvId ?? "";
+            _workerTurnCount = 0;
+
+            string args = BuildWorkerArgs(model, webEnabled, resumeConvId, mediaDir);
+            var proc = RawChildProcess.Start(agyPath, args);
+            var stdoutReader = proc.Stdout;
+            _workerProc = proc;
+
+            ThreadPool.QueueUserWorkItem(_ =>
             {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-                CreateNoWindow = true
-            };
-
-            _chatCancelled = false;
-            using (var proc = new Process { StartInfo = psi })
-            {
-                var stdout = new StringBuilder();
-                var stderr = new StringBuilder();
-
-                proc.OutputDataReceived += (s, e) => { if (e.Data != null) lock (stdout) stdout.AppendLine(e.Data); };
-                proc.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (stderr) stderr.AppendLine(e.Data); };
-
-                proc.Start();
-                lock (_procLock) { _activeChatProc = proc; }
                 try
                 {
-                    proc.BeginOutputReadLine();
-                    proc.BeginErrorReadLine();
-
-                    int waitMs = (timeoutSec + 15) * 1000;
-                    bool exited = proc.WaitForExit(waitMs);
-                    if (!exited)
+                    while (true)
                     {
-                        try { proc.Kill(); } catch { }
-                        throw new TimeoutException("agy.exe timed out after " + (timeoutSec + 15) + "s.");
+                        string line = stdoutReader.ReadLine();
+                        if (line == null)
+                        {
+                            lock (_workerLock)
+                            {
+                                if (_workerProc == proc)
+                                {
+                                    _workerInitError = "agy.exe exited before initializing.";
+                                    _workerReady = false;
+                                    _workerInitEvent.Set();
+                                }
+                            }
+                            return;
+                        }
+                        string trimmed = line.Trim();
+                        if (trimmed.Length == 0) continue;
+                        var ev = ExtractJsonObject(trimmed);
+                        if (ev != null && GetStr(ev, "event", "") == "init")
+                        {
+                            string cid = GetStr(ev, "conversation_id", "");
+                            lock (_workerLock)
+                            {
+                                if (_workerProc == proc)
+                                {
+                                    if (!string.IsNullOrEmpty(cid)) _workerConvId = cid;
+                                    _workerReady = true;
+                                    _workerInitError = null;
+                                    _workerInitEvent.Set();
+                                }
+                            }
+                            return;
+                        }
+                        lock (_workerLock)
+                        {
+                            if (_workerProc == proc)
+                                _workerPendingLines.Enqueue(trimmed);
+                            else
+                                return;
+                        }
                     }
-                    proc.WaitForExit();
                 }
-                finally
+                catch (Exception ex)
                 {
-                    lock (_procLock)
+                    lock (_workerLock)
                     {
-                        if (_activeChatProc == proc) _activeChatProc = null;
+                        if (_workerProc == proc)
+                        {
+                            _workerInitError = ex.Message;
+                            _workerReady = false;
+                            _workerInitEvent.Set();
+                        }
+                    }
+                }
+            });
+        }
+
+        private static bool NeedsWorkerRestartLocked(string model, bool webEnabled, string requestedConvId, string mediaDir)
+        {
+            if (!IsWorkerAliveLocked()) return true;
+            if (!string.Equals(_workerModel, model ?? "", StringComparison.OrdinalIgnoreCase)) return true;
+            if (_workerWebEnabled != webEnabled) return true;
+            if (!string.Equals(_workerAddDir, mediaDir, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.IsNullOrEmpty(requestedConvId))
+            {
+                // Fresh chat requested: reuse an unused warm worker, otherwise restart
+                return _workerTurnCount > 0;
+            }
+            // Existing conversation requested: reuse if it matches the worker's conversation
+            return !string.Equals(_workerConvId, requestedConvId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static Dictionary<string, object> Warm(Dictionary<string, object> body)
+        {
+            string agyPath = ResolveAgyPath();
+            if (string.IsNullOrEmpty(agyPath))
+                return new Dictionary<string, object> { { "ok", false }, { "message", "agy.exe not found." } };
+
+            string model = "";
+            string ms = GetStr(body, "model", "").Trim();
+            if (!string.IsNullOrEmpty(ms) && ms != "default" && IsSafeModelId(ms))
+                model = ms;
+            bool webEnabled = GetBool(body, "webEnabled", true);
+            string requestedConvId = GetStr(body, "conversationId", "").Trim();
+            if (!IsSafeConversationId(requestedConvId)) requestedConvId = "";
+            string mediaDir = GetChatMediaDir();
+
+            lock (_workerLock)
+            {
+                if (_workerBusy)
+                    return new Dictionary<string, object> { { "ok", true }, { "status", "busy" } };
+                if (!NeedsWorkerRestartLocked(model, webEnabled, requestedConvId, mediaDir))
+                    return new Dictionary<string, object> { { "ok", true }, { "status", _workerReady ? "warm" : "warming" }, { "conversationId", _workerConvId } };
+                try
+                {
+                    StartWorkerInitLocked(agyPath, model, webEnabled, requestedConvId, mediaDir);
+                    return new Dictionary<string, object> { { "ok", true }, { "status", "warming" } };
+                }
+                catch (Exception ex)
+                {
+                    return new Dictionary<string, object> { { "ok", false }, { "message", ex.Message } };
+                }
+            }
+        }
+
+        private static Dictionary<string, object> RunWarmStreamTurn(
+            Dictionary<string, object> body,
+            string token,
+            string model,
+            string conversationId,
+            bool webEnabled,
+            int timeoutSec,
+            Action<string, object> emit)
+        {
+            string agyPath = ResolveAgyPath();
+            if (string.IsNullOrEmpty(agyPath))
+                throw new InvalidOperationException("Local agy.exe not found. Install Google Antigravity CLI or add it to PATH.");
+
+            string mediaDir = GetChatMediaDir();
+            var sw = Stopwatch.StartNew();
+            long firstTokenMs = -1;
+            RawChildProcess proc;
+            StreamReader stdoutReader;
+            bool isWarmFollowUp;
+            string initConvId;
+
+            lock (_workerLock)
+            {
+                if (_workerBusy)
+                    throw new InvalidOperationException("Antigravity is already answering a request. Click STOP first.");
+
+                _chatCancelled = false;
+                if (NeedsWorkerRestartLocked(model, webEnabled, conversationId, mediaDir))
+                {
+                    if (emit != null) emit("status", new Dictionary<string, object> { { "phase", "Starting local engine..." } });
+                    StartWorkerInitLocked(agyPath, model, webEnabled, conversationId, mediaDir);
+                }
+                _workerBusy = true;
+                proc = _workerProc;
+                stdoutReader = proc.Stdout;
+                isWarmFollowUp = (_workerTurnCount > 0 && !string.IsNullOrEmpty(conversationId) && string.Equals(_workerConvId, conversationId, StringComparison.OrdinalIgnoreCase));
+            }
+
+            try
+            {
+                bool readyNow;
+                lock (_workerLock) { readyNow = _workerReady; }
+                if (!readyNow)
+                {
+                    if (emit != null) emit("status", new Dictionary<string, object> { { "phase", "Warming Antigravity engine..." } });
+                    if (!_workerInitEvent.Wait(20000))
+                        throw new TimeoutException("Timed out initializing local agy.exe worker.");
+                    lock (_workerLock)
+                    {
+                        if (!string.IsNullOrEmpty(_workerInitError))
+                            throw new InvalidOperationException(_workerInitError);
+                        if (_workerProc != proc || !IsWorkerAliveLocked())
+                            throw new OperationCanceledException("Request cancelled.");
                     }
                 }
 
                 if (_chatCancelled)
                     throw new OperationCanceledException("Request cancelled.");
 
-                string outText;
-                string errText;
-                lock (stdout) outText = stdout.ToString().Trim();
-                lock (stderr) errText = stderr.ToString().Trim();
-
-                if (proc.ExitCode != 0 && string.IsNullOrEmpty(outText))
-                    throw new InvalidOperationException("agy.exe exited with code " + proc.ExitCode + ": " + Truncate(errText, 280));
-
-                var parsed = ExtractJsonObject(outText);
-                if (parsed != null)
+                lock (_workerLock)
                 {
-                    string errField = GetStr(parsed, "error", "");
-                    if (!string.IsNullOrEmpty(errField))
-                        throw new InvalidOperationException(errField);
-                    return parsed;
+                    initConvId = _workerConvId;
+                    isWarmFollowUp = (_workerTurnCount > 0 && !string.IsNullOrEmpty(initConvId));
                 }
-                return new Dictionary<string, object>
+
+                string prompt = BuildPrompt(body, webEnabled, initConvId, isWarmFollowUp);
+                var payload = new Dictionary<string, object>
                 {
-                    { "response", outText },
-                    { "conversation_id", conversationId ?? "" }
+                    { "event", "user" },
+                    { "message", new Dictionary<string, object> { { "role", "user" }, { "content", prompt } } }
                 };
+                byte[] lineBytes = _utf8NoBom.GetBytes(SerializeJson(payload) + "\n");
+                proc.Stdin.Write(lineBytes, 0, lineBytes.Length);
+                proc.Stdin.Flush();
+
+                if (emit != null) emit("status", new Dictionary<string, object> { { "phase", "Thinking..." }, { "conversationId", initConvId } });
+
+                var textBuf = new StringBuilder();
+                string finalResponse = null;
+                string returnedConv = initConvId;
+                bool timedOut = false;
+
+                using (var timeoutTimer = new System.Threading.Timer(_ =>
+                {
+                    timedOut = true;
+                    lock (_workerLock)
+                    {
+                        if (_workerProc == proc)
+                        {
+                            KillWorkerLocked();
+                        }
+                    }
+                }, null, (long)timeoutSec * 1000L, Timeout.Infinite))
+                {
+                    while (true)
+                    {
+                        if (_chatCancelled)
+                            throw new OperationCanceledException("Request cancelled.");
+                        if (timedOut)
+                            throw new TimeoutException("Antigravity timed out after " + timeoutSec + "s.");
+
+                        string trimmed = null;
+                        lock (_workerLock)
+                        {
+                            if (_workerPendingLines.Count > 0)
+                                trimmed = _workerPendingLines.Dequeue();
+                        }
+                        if (trimmed == null)
+                        {
+                            string raw = stdoutReader.ReadLine();
+                            if (raw == null)
+                            {
+                                if (timedOut) throw new TimeoutException("Antigravity timed out after " + timeoutSec + "s.");
+                                if (_chatCancelled) throw new OperationCanceledException("Request cancelled.");
+                                throw new InvalidOperationException("Local agy.exe worker stopped unexpectedly.");
+                            }
+                            trimmed = raw.Trim();
+                            if (trimmed.Length == 0) continue;
+                        }
+
+                        var ev = ExtractJsonObject(trimmed);
+                        if (ev == null) continue;
+                        string evType = GetStr(ev, "event", "");
+
+                        if (evType == "step_update")
+                        {
+                            object suObj;
+                            if (ev.TryGetValue("step_update", out suObj) && suObj is Dictionary<string, object>)
+                            {
+                                var su = (Dictionary<string, object>)suObj;
+                                string suCid = GetStr(su, "conversation_id", "");
+                                if (!string.IsNullOrEmpty(suCid)) returnedConv = suCid;
+
+                                string stepType = GetStr(su, "step_type", "");
+                                string state = GetStr(su, "state", "");
+                                string delta = GetStr(su, "text_delta", "");
+
+                                if (stepType == "tool" && state == "ACTIVE")
+                                {
+                                    string toolName = GetStr(su, "tool_name", "");
+                                    if (emit != null) emit("status", new Dictionary<string, object> { { "phase", FormatToolPhase(toolName) }, { "tool", toolName }, { "conversationId", returnedConv } });
+                                }
+                                else if (stepType == "agent_response" && !string.IsNullOrEmpty(delta))
+                                {
+                                    if (firstTokenMs < 0) firstTokenMs = sw.ElapsedMilliseconds;
+                                    textBuf.Append(delta);
+                                    if (emit != null) emit("delta", new Dictionary<string, object> { { "text", delta } });
+                                }
+                            }
+                        }
+                        else if (evType == "result")
+                        {
+                            object resObj;
+                            if (ev.TryGetValue("result", out resObj) && resObj is Dictionary<string, object>)
+                            {
+                                var resDict = (Dictionary<string, object>)resObj;
+                                string rCid = GetStr(resDict, "conversation_id", "");
+                                if (!string.IsNullOrEmpty(rCid)) returnedConv = rCid;
+                                string status = GetStr(resDict, "status", "");
+                                string errField = GetStr(resDict, "error", "");
+                                if (string.Equals(status, "ERROR", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(errField))
+                                    throw new InvalidOperationException(string.IsNullOrEmpty(errField) ? "Local Antigravity returned an error." : errField);
+                                finalResponse = GetStr(resDict, "response", "");
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                sw.Stop();
+                string rawAnswer = !string.IsNullOrWhiteSpace(finalResponse) ? finalResponse.Trim() : textBuf.ToString().Trim();
+                List<Dictionary<string, object>> images;
+                List<Dictionary<string, object>> sources;
+                string answer = HarvestMediaAndSources(rawAnswer, token, out images, out sources).Trim();
+                if (string.IsNullOrWhiteSpace(answer) && images.Count == 0)
+                    throw new InvalidOperationException("Local Antigravity returned an empty response.");
+
+                lock (_workerLock)
+                {
+                    if (_workerProc == proc)
+                    {
+                        _workerConvId = returnedConv;
+                        _workerTurnCount++;
+                    }
+                }
+
+                // Always use Stopwatch per-turn wall-clock ms (locale-safe & never cumulative across turns!)
+                var resultPayload = new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "answer", answer },
+                    { "images", images },
+                    { "sources", sources },
+                    { "conversationId", returnedConv },
+                    { "webEnabled", webEnabled },
+                    { "model", string.IsNullOrEmpty(model) ? ReadDefaultModel() : model },
+                    { "answeredAt", DateTime.UtcNow.ToString("o") },
+                    { "durationMs", sw.ElapsedMilliseconds },
+                    { "firstTokenMs", firstTokenMs >= 0 ? (object)firstTokenMs : null },
+                    { "warm", isWarmFollowUp || readyNow },
+                    { "engine", webEnabled ? "Local Antigravity (Full + Web)" : "Local Antigravity (Snapshot)" }
+                };
+                return resultPayload;
+            }
+            catch
+            {
+                lock (_workerLock)
+                {
+                    if (_workerProc == proc) KillWorkerLocked();
+                }
+                throw;
+            }
+            finally
+            {
+                lock (_workerLock) { _workerBusy = false; }
+            }
+        }
+
+        private static void WriteSseEvent(Stream os, string eventName, object data)
+        {
+            string msg = "event: " + eventName + "\ndata: " + SerializeJson(data) + "\n\n";
+            byte[] bytes = _utf8NoBom.GetBytes(msg);
+            os.Write(bytes, 0, bytes.Length);
+            os.Flush();
+        }
+
+        public static void AskStream(Dictionary<string, object> body, string token, HttpListenerResponse res)
+        {
+            res.StatusCode = 200;
+            res.ContentType = "text/event-stream; charset=utf-8";
+            res.SendChunked = true;
+            res.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+            res.Headers["X-Accel-Buffering"] = "no";
+
+            var sw = Stopwatch.StartNew();
+            object emitLock = new object();
+            bool clientGone = false;
+
+            using (var os = res.OutputStream)
+            {
+                Action<string, object> emit = (evt, payload) =>
+                {
+                    if (clientGone) return;
+                    lock (emitLock)
+                    {
+                        if (clientGone) return;
+                        try { WriteSseEvent(os, evt, payload); }
+                        catch { clientGone = true; CancelActive(); }
+                    }
+                };
+
+                try
+                {
+                    string question = GetStr(body, "question", "").Trim();
+                    bool hasAttachments = false;
+                    object attObj;
+                    if (body != null && body.TryGetValue("attachments", out attObj) && attObj is System.Collections.ICollection)
+                        hasAttachments = ((System.Collections.ICollection)attObj).Count > 0;
+
+                    if (string.IsNullOrEmpty(question) && !hasAttachments)
+                    {
+                        emit("error", new Dictionary<string, object> { { "ok", false }, { "message", "Question or attachment required." }, { "durationMs", 0 } });
+                        return;
+                    }
+
+                    string model = "";
+                    string ms = GetStr(body, "model", "").Trim();
+                    if (!string.IsNullOrEmpty(ms) && ms != "default" && IsSafeModelId(ms))
+                        model = ms;
+                    string conversationId = GetStr(body, "conversationId", "").Trim();
+                    if (!IsSafeConversationId(conversationId)) conversationId = "";
+                    bool webEnabled = GetBool(body, "webEnabled", true);
+
+                    var result = RunWarmStreamTurn(body, token, model, conversationId, webEnabled, 180, emit);
+                    emit("done", result);
+                }
+                catch (Exception ex)
+                {
+                    sw.Stop();
+                    emit("error", new Dictionary<string, object>
+                    {
+                        { "ok", false },
+                        { "message", ex.Message },
+                        { "durationMs", sw.ElapsedMilliseconds }
+                    });
+                }
             }
         }
 
@@ -921,46 +1574,7 @@ namespace PulseApp
             var sw = Stopwatch.StartNew();
             try
             {
-                string prompt = BuildPrompt(body, webEnabled, conversationId, token);
-                var parsed = RunAgyChat(prompt, 180, model, conversationId, webEnabled);
-                sw.Stop();
-
-                string rawAnswer = GetStr(parsed, "response", "").Trim();
-                List<Dictionary<string, object>> images;
-                List<Dictionary<string, object>> sources;
-                string answer = HarvestMediaAndSources(rawAnswer, token, out images, out sources).Trim();
-                if (string.IsNullOrWhiteSpace(answer) && images.Count == 0)
-                {
-                    return new Dictionary<string, object>
-                    {
-                        { "ok", false },
-                        { "message", "Local Antigravity returned an empty response." }
-                    };
-                }
-
-                string returnedConv = GetStr(parsed, "conversation_id", conversationId);
-                long durMs = sw.ElapsedMilliseconds;
-                object durSec;
-                if (parsed.TryGetValue("duration_seconds", out durSec) && durSec != null)
-                {
-                    double ds;
-                    if (double.TryParse(durSec.ToString(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out ds) && ds > 0)
-                        durMs = (long)Math.Round(ds * 1000.0);
-                }
-
-                return new Dictionary<string, object>
-                {
-                    { "ok", true },
-                    { "answer", answer },
-                    { "images", images },
-                    { "sources", sources },
-                    { "conversationId", returnedConv },
-                    { "webEnabled", webEnabled },
-                    { "model", string.IsNullOrEmpty(model) ? ReadDefaultModel() : model },
-                    { "answeredAt", DateTime.UtcNow.ToString("o") },
-                    { "durationMs", durMs },
-                    { "engine", webEnabled ? "Local Antigravity (Full + Web)" : "Local Antigravity (Snapshot)" }
-                };
+                return RunWarmStreamTurn(body, token, model, conversationId, webEnabled, 180, null);
             }
             catch (Exception ex)
             {

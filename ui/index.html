@@ -981,7 +981,9 @@
     pointer-events: none;
   }
   .ai-drawer.drag-over .ai-drop-overlay { display: flex; }
-  .ai-md a { color: #ff4d1c; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+  .ai-md { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  .ai-md a { color: #ff4d1c; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; }
+  .ai-md hr { border: none; border-top: 1px solid var(--rule-soft); margin: 8px 0; }
   .ai-md img { max-width: 100%; max-height: 280px; object-fit: contain; display: block; margin: 6px 0; border: 1px solid var(--rule-soft); cursor: zoom-in; background: rgba(0,0,0,0.08); }
   .ai-md pre { background: #111110; color: #f4f1ea; padding: 9px 11px; overflow-x: auto; font-family: var(--mono); font-size: 11px; line-height: 1.48; margin: 0; }
   .ai-md .ai-code-wrap { margin: 7px 0; border: 1px solid #2e2c28; overflow: hidden; }
@@ -993,10 +995,15 @@
   .ai-md ol li { display: list-item; }
   .ai-md ol li::before { content: none; }
   .ai-md blockquote { border-left: 2px solid #ff4d1c; padding-left: 9px; margin: 6px 0; font-style: italic; color: var(--ink-secondary); }
-  .ai-md .ai-table-wrap { overflow-x: auto; margin: 6px 0; border: 1px solid var(--rule-soft); }
-  .ai-md table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  .ai-md th { text-align: left; background: var(--surface-alt); font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; padding: 5px 7px; border-bottom: 1px solid var(--rule-soft); }
-  .ai-md td { padding: 5px 7px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+  .ai-md .ai-table-wrap { overflow: auto; max-width: 100%; max-height: min(360px, 60vh); margin: 6px 0; border: 1px solid var(--rule-soft); }
+  .ai-md table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; }
+  .ai-md thead { position: sticky; top: 0; z-index: 1; }
+  .ai-md th { text-align: left; background: var(--surface-alt); font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; padding: 5px 7px; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+  .ai-md td { padding: 5px 7px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; overflow-wrap: anywhere; }
+  .ai-md td code { font-size: 9.5px; }
+  .ai-md tbody tr:last-child td { border-bottom: none; }
+  .ai-phase { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10px; color: var(--emerald); padding: 2px 0; }
+  .ai-stream-cursor::after { content: "▍"; color: #ff4d1c; margin-left: 2px; animation: ledBlink 0.9s steps(2, start) infinite; }
   .ai-sources { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--rule-soft); }
   .ai-src-pill { border: 1px solid var(--rule-soft); padding: 2px 6px; font-family: var(--mono); font-size: 9px; color: var(--ink-muted); text-decoration: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-src-pill:hover { border-color: #ff4d1c; color: #ff4d1c; }
@@ -1048,14 +1055,14 @@
     transition: border-color 110ms ease, background 110ms ease;
   }
   .ai-quick-btn:hover { border-color: #ff4d1c; background: var(--surface-hover); }
-  .ai-msg-user { margin-left: 24px; border: 1px solid var(--rule); background: var(--surface); padding: 8px 11px; font-size: 12.5px; font-weight: 500; }
-  .ai-msg-bot { margin-right: 8px; border: 1px solid var(--rule-soft); border-left: 3px solid #ff4d1c; background: var(--surface); padding: 9px 12px; }
+  .ai-msg-user { margin-left: 24px; border: 1px solid var(--rule); background: var(--surface); padding: 8px 11px; font-size: 12.5px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+  .ai-msg-bot { margin-right: 8px; border: 1px solid var(--rule-soft); border-left: 3px solid #ff4d1c; background: var(--surface); padding: 9px 12px; min-width: 0; overflow: hidden; }
   .ai-msg-meta { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 5px; }
   .ai-md p { font-size: 12.5px; line-height: 1.48; margin: 4px 0; color: var(--ink-secondary); }
   .ai-md ul { list-style: none; margin: 5px 0; display: flex; flex-direction: column; gap: 4px; }
   .ai-md li { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; color: var(--ink-secondary); }
   .ai-md li::before { content: ""; width: 4px; height: 4px; background: #ff4d1c; margin-top: 7px; flex-shrink: 0; }
-  .ai-md h4 { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ff4d1c; margin-top: 7px; }
+  .ai-md h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.01em; color: #ff4d1c; margin-top: 8px; }
   .ai-md code { font-family: var(--mono); font-size: 10.5px; background: var(--surface-alt); color: var(--ink); padding: 1px 4px; }
   .ai-md strong { color: var(--ink); font-weight: 700; }
   .ai-loading { display: flex; align-items: center; gap: 9px; border: 1px solid var(--rule-soft); border-left: 3px solid #10b981; background: var(--surface); padding: 9px 12px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-secondary); }
@@ -1063,9 +1070,9 @@
   .ai-composer { border-top: 1px solid var(--rule); background: var(--surface); padding: 11px 13px; }
   .ai-input-row { display: flex; align-items: flex-end; gap: 8px; }
   .ai-input {
-    flex: 1; resize: none; min-height: 44px; max-height: 110px;
+    flex: 1; resize: none; min-height: 48px; max-height: 112px;
     border: 1px solid var(--rule-soft); background: var(--bg); color: var(--ink);
-    font-family: var(--sans); font-size: 12px; padding: 8px 10px; outline: none;
+    font-family: var(--sans); font-size: 12px; line-height: 1.4; padding: 8px 10px; outline: none;
   }
   .ai-input:focus { border-color: #ff4d1c; }
   .ai-foot { display: flex; justify-content: space-between; margin-top: 6px; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-muted); }
@@ -2445,9 +2452,9 @@
       <div id="aiAttachStrip" class="ai-attach-strip" style="display:none;"></div>
       <div class="ai-input-row">
         <input type="file" id="aiFileInput" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.log,.docx,.xlsx,.pptx,.mp3,.wav,.mp4,.webm" style="display:none;" onchange="handleAiFiles(this.files);this.value='';" />
-        <button class="btn btn-sm" type="button" id="btnAiAttach" onclick="document.getElementById('aiFileInput').click()" style="height:44px;width:36px;padding:0;justify-content:center;" title="Attach image, PDF, log, CSV, or media (or drag & drop / Ctrl+V)">📎</button>
+        <button class="btn btn-sm" type="button" id="btnAiAttach" onclick="document.getElementById('aiFileInput').click()" style="height:48px;width:36px;padding:0;justify-content:center;" title="Attach image, PDF, log, CSV, or media (or drag & drop / Ctrl+V)">📎</button>
         <textarea class="ai-input" id="aiInput" rows="2" placeholder="Ask anything, search the web, paste screenshot (Ctrl+V)..." onpaste="handleAiPaste(event)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAiQuestion();}"></textarea>
-        <button class="btn btn-primary" id="btnAiSend" type="submit" style="height:44px;padding:0 13px;">SEND</button>
+        <button class="btn btn-primary" id="btnAiSend" type="submit" style="height:48px;padding:0 13px;">SEND</button>
       </div>
       <div class="ai-foot">
         <span id="aiEngineFoot">Full agy.exe · Web + MCP + Images · Ctrl+V paste</span>
@@ -5411,6 +5418,25 @@ let _aiModels = [];
 let _aiSelectedModel = localStorage.getItem("pulse_ai_model") || "";
 let _aiModelsLoaded = false;
 let _aiCodeStore = [];
+let _aiStreamAbort = null;
+let _aiStreamTimer = null;
+let _aiStreamStartedAt = 0;
+let _aiStreamPhase = "";
+let _aiStreamText = "";
+let _aiStreamRaf = 0;
+let _aiStreamCancelled = false;
+
+function warmAiEngine(force) {
+  if (_aiAvailable === false || _aiLoading) return;
+  api("/api/ai/warm", {
+    method: "POST",
+    body: {
+      model: _aiSelectedModel || "",
+      webEnabled: _aiWebEnabled,
+      conversationId: force ? "" : (_aiConversationId || "")
+    }
+  }).catch(() => {});
+}
 
 function toggleAiWeb() {
   _aiWebEnabled = !_aiWebEnabled;
@@ -5423,6 +5449,8 @@ function toggleAiWeb() {
     btn.style.background = _aiWebEnabled ? "#141c19" : "#1d1c1a";
   }
   if (badge && _aiAvailable !== false) badge.textContent = _aiWebEnabled ? "WEB + TOOLS" : "SNAPSHOT";
+  const bd = document.getElementById("aiBackdrop");
+  if (bd && bd.classList.contains("open")) warmAiEngine(false);
 }
 function openAiLightbox(src, title) {
   const dlg = document.getElementById("aiLightbox");
@@ -5497,6 +5525,11 @@ function handleAiDrop(e) {
   }
 }
 async function cancelAiRequest() {
+  _aiStreamCancelled = true;
+  if (_aiStreamAbort) {
+    try { _aiStreamAbort.abort(); } catch {}
+    _aiStreamAbort = null;
+  }
   try { await api("/api/ai/cancel", { method: "POST" }); } catch {}
 }
 
@@ -5509,6 +5542,8 @@ function setAiModel(val) {
   _aiSelectedModel = String(val || "").trim();
   localStorage.setItem("pulse_ai_model", _aiSelectedModel);
   toast(`AI model: ${aiModelLabel(_aiSelectedModel)}`);
+  const bd = document.getElementById("aiBackdrop");
+  if (bd && bd.classList.contains("open")) warmAiEngine(false);
 }
 function populateAiModelSelect() {
   const sel = document.getElementById("aiModelSelect");
@@ -5536,10 +5571,27 @@ function aiSafeUrl(u) {
   if (/^https?:\/\//i.test(s) || /^\/api\/ai\/media\//i.test(s)) return s;
   return "";
 }
+function aiRenderLabel(text) {
+  return esc(String(text || ""))
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function aiFormatLinkLabel(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./i, "");
+    const path = u.pathname && u.pathname !== "/" ? u.pathname : "";
+    const out = host + path;
+    return out.length > 48 ? out.slice(0, 45) + "…" : out;
+  } catch {
+    const clean = rawUrl.replace(/^https?:\/\/(www\.)?/i, "");
+    return clean.length > 48 ? clean.slice(0, 45) + "…" : clean;
+  }
+}
 function aiRenderInline(text) {
   const src = String(text || "");
   const out = [];
-  const tokenRe = /(!\[[^\]]*\]\([^)\s]+\)|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*|https?:\/\/[^\s<>)"]+)/g;
+  const tokenRe = /(!\[[^\]]*\]\((?:[^\s()]+|\([^\s()]*\))+\)|\[[^\]]+\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|https?:\/\/[^\s<>)"]+)/g;
   let last = 0, m;
   while ((m = tokenRe.exec(src)) !== null) {
     if (m.index > last) out.push(esc(src.slice(last, m.index)));
@@ -5550,16 +5602,16 @@ function aiRenderInline(text) {
       const alt = hit[1] || "Image";
       if (u) out.push(`<img src="${esc(u)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer" onclick="openAiLightbox('${esc(u).replace(/'/g, "&#39;")}', '${esc(alt).replace(/'/g, "&#39;")}')" />`);
       else out.push(esc(tok));
-    } else if ((hit = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(tok))) {
+    } else if ((hit = /^\[([^\]]+)\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)$/.exec(tok))) {
       const u = aiSafeUrl(hit[2]);
-      if (u) out.push(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(hit[1])}</a>`);
+      if (u) out.push(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${aiRenderLabel(hit[1])}</a>`);
       else out.push(esc(tok));
     } else if (/^https?:\/\//i.test(tok)) {
       const clean = tok.replace(/[.,;:!?)]+$/, "");
       const trail = tok.slice(clean.length);
-      out.push(`<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer">${esc(clean.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 52))}</a>${esc(trail)}`);
-    } else if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
-      out.push(`<strong>${esc(tok.slice(2, -2))}</strong>`);
+      out.push(`<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer" title="${esc(clean)}">${esc(aiFormatLinkLabel(clean))}</a>${esc(trail)}`);
+    } else if ((tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) || (tok.startsWith("__") && tok.endsWith("__") && tok.length > 4)) {
+      out.push(`<strong>${aiRenderLabel(tok.slice(2, -2))}</strong>`);
     } else if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
       out.push(`<code>${esc(tok.slice(1, -1))}</code>`);
     } else if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
@@ -5585,7 +5637,7 @@ function aiSafeMarkdown(text) {
       const parse = r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
       const head = parse(rows[0]);
       const body = rows.slice(1).map(parse);
-      html += `<div class="ai-table-wrap"><table><thead><tr>${head.map(h => `<th>${aiRenderInline(h)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${aiRenderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      html += `<div class="ai-table-wrap" tabindex="0" role="region" aria-label="Response table"><table><thead><tr>${head.map(h => `<th>${aiRenderInline(h)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${head.map((_, ci) => `<td>${aiRenderInline(r[ci] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     }
     tableRows = [];
   };
@@ -5605,6 +5657,7 @@ function aiSafeMarkdown(text) {
     }
     if (inCode) { codeBuf.push(raw); continue; }
     if (!line) { closeAll(); continue; }
+    if (/^(?:---+|\*\*\*+|___+)$/.test(line)) { closeAll(); html += "<hr />"; continue; }
     if (line.includes("|") && /^\|?.+\|.+\|?$/.test(line)) { closeUl(); closeOl(); tableRows.push(line); continue; }
     flushTable();
     if (/^[-*•]\s+/.test(line)) {
@@ -5618,9 +5671,9 @@ function aiSafeMarkdown(text) {
     } else if (/^>\s?/.test(line)) {
       closeAll();
       html += `<blockquote>${aiRenderInline(line.replace(/^>\s?/, ""))}</blockquote>`;
-    } else if (/^#{1,4}\s+/.test(line)) {
+    } else if (/^#{1,6}\s+/.test(line)) {
       closeAll();
-      html += `<h4>${aiRenderInline(line.replace(/^#{1,4}\s+/, ""))}</h4>`;
+      html += `<h4>${aiRenderInline(line.replace(/^#{1,6}\s+/, ""))}</h4>`;
     } else {
       closeAll();
       html += `<p>${aiRenderInline(line)}</p>`;
@@ -5690,16 +5743,22 @@ function renderAiDrawer() {
           : "";
         return `<div class="ai-msg-user"><div style="font-family:var(--mono);font-size:8px;letter-spacing:0.12em;text-transform:uppercase;color:var(--ink-muted);margin-bottom:3px;">You</div>${attHtml}${esc(msg.text)}</div>`;
       }
-      const dur = msg.durationMs ? `${(msg.durationMs / 1000).toFixed(1)}s` : "";
+      const dur = msg.durationMs ? `${(Number(msg.durationMs) / 1000).toFixed(1)}s` : "";
+      const ttftTip = msg.firstTokenMs ? `First token: ${(Number(msg.firstTokenMs) / 1000).toFixed(1)}s` : "";
       const modTag = msg.model ? ` · ${esc(aiModelLabel(msg.model))}` : "";
       const srcHtml = (msg.sources && msg.sources.length)
         ? `<div class="ai-sources">${msg.sources.slice(0, 6).map(s => `<a class="ai-src-pill" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(s.url)}">↗ ${esc(s.title)}</a>`).join("")}</div>`
         : "";
-      return `<div class="ai-msg-bot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;">${msg.webEnabled ? `<span style="color:#10b981;">WEB</span>` : ""}<span>${dur}</span><button class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${idx})">COPY</button></div></div>${aiSafeMarkdown(msg.text)}${srcHtml}</div>`;
+      return `<div class="ai-msg-bot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;">${msg.webEnabled ? `<span style="color:#10b981;">WEB</span>` : ""}<span title="${esc(ttftTip)}">${dur}</span><button class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${idx})">COPY</button></div></div>${aiSafeMarkdown(msg.text)}${srcHtml}</div>`;
     }).join("");
   }
   if (_aiLoading) {
-    html += `<div class="ai-loading" style="justify-content:space-between;"><div style="display:flex;align-items:center;gap:9px;"><span class="led-dot green"></span><span>${_aiWebEnabled ? "Antigravity researching & running tools..." : "Analyzing live telemetry..."}</span></div><button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:2px 7px;font-size:9px;" onclick="cancelAiRequest()">STOP</button></div>`;
+    const modTag = _aiSelectedModel ? ` · ${esc(aiModelLabel(_aiSelectedModel))}` : "";
+    const elapsed = _aiStreamStartedAt ? `${((performance.now() - _aiStreamStartedAt) / 1000).toFixed(1)}s` : "0.0s";
+    const bodyHtml = _aiStreamText
+      ? `<div class="ai-stream-cursor">${aiSafeMarkdown(_aiStreamText)}</div>`
+      : `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || (_aiWebEnabled ? "Warming & thinking..." : "Analyzing live telemetry..."))}</span></div>`;
+    html += `<div class="ai-msg-bot" id="aiStreamBot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;"><span id="aiStreamTimer">${elapsed}</span><button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:1px 6px;font-size:8.5px;" onclick="cancelAiRequest()">STOP</button></div></div><div id="aiStreamBody">${bodyHtml}</div></div>`;
   }
   if (_aiError) {
     html += `<div class="ai-error">${esc(_aiError)}</div>`;
@@ -5707,18 +5766,43 @@ function renderAiDrawer() {
   body.innerHTML = html;
   body.scrollTop = body.scrollHeight;
 }
+function isAiNearBottom(el) {
+  return !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 90);
+}
+function flushAiStreamDom() {
+  _aiStreamRaf = 0;
+  const body = document.getElementById("aiBody");
+  const target = document.getElementById("aiStreamBody");
+  if (!target) return;
+  const stick = isAiNearBottom(body);
+  if (_aiStreamText) {
+    _aiCodeStore = [];
+    target.innerHTML = `<div class="ai-stream-cursor">${aiSafeMarkdown(_aiStreamText)}</div>`;
+  } else {
+    target.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || "Thinking...")}</span></div>`;
+  }
+  if (stick && body) body.scrollTop = body.scrollHeight;
+}
+function scheduleAiStreamPaint() {
+  if (_aiStreamRaf) return;
+  _aiStreamRaf = requestAnimationFrame(flushAiStreamDom);
+}
 function copyAiMsg(idx) {
   const m = _aiMessages[idx];
   if (!m) return;
   navigator.clipboard.writeText(m.text).then(() => toast("Copied AI answer!")).catch(() => {});
 }
 function clearAiChat() {
+  if (_aiLoading) cancelAiRequest();
   _aiMessages = [];
   _aiConversationId = "";
   _aiAttachments = [];
   _aiError = null;
+  _aiStreamText = "";
+  _aiStreamPhase = "";
   renderAiAttachStrip();
   renderAiDrawer();
+  warmAiEngine(true);
 }
 function openAiDrawer() {
   document.getElementById("aiBackdrop").classList.add("open");
@@ -5728,6 +5812,7 @@ function openAiDrawer() {
   renderAiDrawer();
   if (_aiAvailable === null) checkAiStatus();
   if (!_aiModelsLoaded) loadAiModels();
+  warmAiEngine(false);
   setTimeout(() => { const inp = document.getElementById("aiInput"); if (inp) inp.focus(); }, 60);
 }
 function closeAiDrawer() {
@@ -5800,37 +5885,128 @@ async function sendAiQuestion(overrideText) {
   _aiAttachments = [];
   renderAiAttachStrip();
   const history = _aiMessages.slice(-6).map(m => ({ role: m.role, text: m.text }));
-  _aiMessages.push({ role: "user", text: q || "Analyze attached file(s).", attachments: atts });
+  const payload = {
+    question: q || "Analyze attached file(s).",
+    model: _aiSelectedModel || "",
+    conversationId: _aiConversationId || "",
+    webEnabled: _aiWebEnabled,
+    attachments: atts,
+    history,
+    screenContext: { activeTab, theme: document.documentElement.getAttribute("data-theme") || "broadsheet" },
+    telemetrySnapshot: buildAiTelemetrySnapshot()
+  };
+  _aiMessages.push({ role: "user", text: payload.question, attachments: atts });
   _aiLoading = true;
+  _aiStreamCancelled = false;
+  _aiStreamText = "";
+  _aiStreamPhase = "Thinking...";
+  _aiStreamStartedAt = performance.now();
+  if (_aiStreamTimer) clearInterval(_aiStreamTimer);
+  _aiStreamTimer = setInterval(() => {
+    const el = document.getElementById("aiStreamTimer");
+    if (el && _aiStreamStartedAt) el.textContent = `${((performance.now() - _aiStreamStartedAt) / 1000).toFixed(1)}s`;
+  }, 100);
   renderAiDrawer();
+
+  let doneMsg = null;
   try {
-    const res = await api("/api/ai/ask", {
+    _aiStreamAbort = new AbortController();
+    const res = await fetch("/api/ai/ask-stream", {
       method: "POST",
-      body: {
-        question: q || "Analyze attached file(s).",
-        model: _aiSelectedModel || "",
-        conversationId: _aiConversationId || "",
-        webEnabled: _aiWebEnabled,
-        attachments: atts,
-        history,
-        screenContext: { activeTab, theme: document.documentElement.getAttribute("data-theme") || "broadsheet" },
-        telemetrySnapshot: buildAiTelemetrySnapshot()
+      headers: { "Content-Type": "application/json", "X-Pulse-Token": TOKEN },
+      body: JSON.stringify(payload),
+      signal: _aiStreamAbort.signal
+    });
+    if (!res.ok || !res.body || !res.body.getReader) {
+      // Fallback to non-streaming JSON route if unavailable
+      const fallback = await api("/api/ai/ask", { method: "POST", body: payload });
+      if (!fallback.ok) throw new Error(fallback.message || "Local Antigravity request failed.");
+      doneMsg = fallback;
+    } else {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder("utf-8");
+      let buf = "";
+      let streamErr = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let sep;
+        while ((sep = buf.indexOf("\n\n")) >= 0) {
+          const chunk = buf.slice(0, sep);
+          buf = buf.slice(sep + 2);
+          let evtName = "message";
+          const dataLines = [];
+          for (const rawLine of chunk.split(/\r?\n/)) {
+            if (rawLine.startsWith("event:")) evtName = rawLine.slice(6).trim();
+            else if (rawLine.startsWith("data:")) dataLines.push(rawLine.slice(5).trim());
+          }
+          if (!dataLines.length) continue;
+          let obj = null;
+          try { obj = JSON.parse(dataLines.join("\n")); } catch { continue; }
+          if (evtName === "status") {
+            if (obj.conversationId) _aiConversationId = obj.conversationId;
+            if (obj.phase) _aiStreamPhase = obj.phase;
+            if (!_aiStreamText) scheduleAiStreamPaint();
+          } else if (evtName === "delta") {
+            if (obj.text) {
+              _aiStreamText += obj.text;
+              scheduleAiStreamPaint();
+            }
+          } else if (evtName === "done") {
+            doneMsg = obj;
+          } else if (evtName === "error") {
+            streamErr = new Error(obj.message || "Local Antigravity request failed.");
+          }
+        }
       }
-    });
-    if (!res.ok) throw new Error(res.message || "Local Antigravity request failed.");
-    if (res.conversationId) _aiConversationId = res.conversationId;
-    _aiMessages.push({
-      role: "assistant",
-      text: res.answer,
-      images: res.images || [],
-      sources: res.sources || [],
-      webEnabled: res.webEnabled,
-      durationMs: res.durationMs,
-      model: res.model || _aiSelectedModel
-    });
+      if (streamErr) throw streamErr;
+    }
+    if (!doneMsg || !doneMsg.ok) {
+      if (_aiStreamText.trim()) {
+        _aiMessages.push({
+          role: "assistant",
+          text: _aiStreamText.trim(),
+          webEnabled: _aiWebEnabled,
+          durationMs: Math.round(performance.now() - _aiStreamStartedAt),
+          model: _aiSelectedModel
+        });
+      } else {
+        throw new Error((doneMsg && doneMsg.message) || "Local Antigravity returned no response.");
+      }
+    } else {
+      if (doneMsg.conversationId) _aiConversationId = doneMsg.conversationId;
+      _aiMessages.push({
+        role: "assistant",
+        text: doneMsg.answer,
+        images: doneMsg.images || [],
+        sources: doneMsg.sources || [],
+        webEnabled: doneMsg.webEnabled,
+        durationMs: doneMsg.durationMs,
+        firstTokenMs: doneMsg.firstTokenMs,
+        model: doneMsg.model || _aiSelectedModel
+      });
+    }
   } catch (e) {
-    _aiError = e.message || "Failed querying local agy.exe.";
+    if (_aiStreamCancelled || (e && e.name === "AbortError")) {
+      if (_aiStreamText.trim()) {
+        _aiMessages.push({
+          role: "assistant",
+          text: _aiStreamText.trim() + "\n\n*(Stopped)*",
+          webEnabled: _aiWebEnabled,
+          durationMs: Math.round(performance.now() - _aiStreamStartedAt),
+          model: _aiSelectedModel
+        });
+      }
+    } else {
+      _aiError = (e && e.message) || "Failed querying local agy.exe.";
+    }
   } finally {
+    if (_aiStreamTimer) { clearInterval(_aiStreamTimer); _aiStreamTimer = null; }
+    if (_aiStreamRaf) { cancelAnimationFrame(_aiStreamRaf); _aiStreamRaf = 0; }
+    _aiStreamAbort = null;
+    _aiStreamText = "";
+    _aiStreamPhase = "";
     _aiLoading = false;
     renderAiDrawer();
   }

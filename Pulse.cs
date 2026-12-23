@@ -161,7 +161,7 @@ namespace PulseApp
             string sessionFile = Path.Combine(logDir, "session.txt");
             try { Directory.CreateDirectory(logDir); } catch { }
             HardwareBridge.InstallResolver();
-            AppDomain.CurrentDomain.ProcessExit += (s, e) => { try { HardwareBridge.Shutdown(); } catch { } };
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => { try { AiAssistant.Shutdown(); } catch { } try { HardwareBridge.Shutdown(); } catch { } };
 
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
@@ -1480,9 +1480,19 @@ namespace PulseApp
                 SendJson(req, res, 200, AiAssistant.GetModels());
                 return;
             }
+            if (path == "/api/ai/warm" && req.HttpMethod == "POST")
+            {
+                SendJson(req, res, 200, AiAssistant.Warm(ReadBody(req)));
+                return;
+            }
             if (path == "/api/ai/ask" && req.HttpMethod == "POST")
             {
                 SendJson(req, res, 200, AiAssistant.Ask(ReadBody(req), _token));
+                return;
+            }
+            if (path == "/api/ai/ask-stream" && req.HttpMethod == "POST")
+            {
+                AiAssistant.AskStream(ReadBody(req), _token, res);
                 return;
             }
             if (path == "/api/ai/upload" && req.HttpMethod == "POST")
@@ -2411,10 +2421,14 @@ namespace PulseApp
             string indexPath = Path.Combine(_uiDir, "index.html");
             bool existsOnDisk = File.Exists(indexPath);
             DateTime mtime = existsOnDisk ? File.GetLastWriteTimeUtc(indexPath) : DateTime.MinValue;
+            string exePath = Application.ExecutablePath;
+            DateTime exeMtime = File.Exists(exePath) ? File.GetLastWriteTimeUtc(exePath) : DateTime.MinValue;
+            bool hasEmbedded = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceInfo("Pulse.index.html") != null;
+            bool useDisk = existsOnDisk && (!hasEmbedded || mtime > exeMtime.AddSeconds(2));
 
             lock (_uiCacheLock)
             {
-                if (_uiHtmlBytes != null && _uiCacheFromDisk == existsOnDisk && (!existsOnDisk || _uiCacheMtimeUtc == mtime))
+                if (_uiHtmlBytes != null && _uiCacheFromDisk == useDisk && (!useDisk || _uiCacheMtimeUtc == mtime))
                 {
                     rawBytes = _uiHtmlBytes;
                     gzBytes = _uiHtmlGzipBytes;
@@ -2422,7 +2436,7 @@ namespace PulseApp
                 }
 
                 string html = null;
-                if (existsOnDisk)
+                if (useDisk)
                 {
                     html = File.ReadAllText(indexPath, Encoding.UTF8);
                 }
@@ -2435,6 +2449,8 @@ namespace PulseApp
                             using (var sr = new StreamReader(rs, Encoding.UTF8)) html = sr.ReadToEnd();
                         }
                     }
+                    if (html == null && existsOnDisk)
+                        html = File.ReadAllText(indexPath, Encoding.UTF8);
                 }
                 if (html == null) return false;
 
@@ -2443,7 +2459,7 @@ namespace PulseApp
                 try { gzBytes = CompressGzip(rawBytes); } catch { gzBytes = null; }
                 _uiHtmlBytes = rawBytes;
                 _uiHtmlGzipBytes = gzBytes;
-                _uiCacheFromDisk = existsOnDisk;
+                _uiCacheFromDisk = useDisk;
                 _uiCacheMtimeUtc = mtime;
                 return true;
             }
