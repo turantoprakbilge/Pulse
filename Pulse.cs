@@ -701,6 +701,10 @@ namespace PulseApp
                 if (path.StartsWith("/api/"))
                 {
                     string hToken = req.Headers["X-Pulse-Token"] ?? "";
+                    if (hToken != _token && path.StartsWith("/api/ai/media/") && req.HttpMethod == "GET")
+                    {
+                        hToken = req.QueryString["t"] ?? "";
+                    }
                     if (hToken != _token)
                     {
                         SendJson(req, res, 403, new Dictionary<string, object> { { "error", "Invalid session token" } });
@@ -1478,7 +1482,23 @@ namespace PulseApp
             }
             if (path == "/api/ai/ask" && req.HttpMethod == "POST")
             {
-                SendJson(req, res, 200, AiAssistant.Ask(ReadBody(req)));
+                SendJson(req, res, 200, AiAssistant.Ask(ReadBody(req), _token));
+                return;
+            }
+            if (path == "/api/ai/upload" && req.HttpMethod == "POST")
+            {
+                SendJson(req, res, 200, AiAssistant.SaveAttachment(ReadBody(req), _token));
+                return;
+            }
+            if (path == "/api/ai/cancel" && req.HttpMethod == "POST")
+            {
+                SendJson(req, res, 200, AiAssistant.CancelActive());
+                return;
+            }
+            if (path.StartsWith("/api/ai/media/") && req.HttpMethod == "GET")
+            {
+                string fn = Uri.UnescapeDataString(path.Substring("/api/ai/media/".Length));
+                AiAssistant.TryServeMedia(res, fn);
                 return;
             }
 
