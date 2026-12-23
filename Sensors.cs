@@ -17,6 +17,20 @@ namespace PulseApp
         private static readonly object _lock = new object();
         private static DateTime _lastPoll = DateTime.MinValue;
         private static Dictionary<string, object> _cached = null;
+        private static bool _pollInProgress = false;
+
+        // Negative-cache / backoff timestamps for missing or slow WMI providers
+        private static DateTime _nextBatteryRetryUtc = DateTime.MinValue;
+        private static DateTime _nextThermalZoneInfoRetryUtc = DateTime.MinValue;
+        private static DateTime _nextMsAcpiRetryUtc = DateTime.MinValue;
+        private static DateTime _nextLhmRetryUtc = DateTime.MinValue;
+        private static DateTime _nextOhmRetryUtc = DateTime.MinValue;
+        private static DateTime _nextStorageRelRetryUtc = DateTime.MinValue;
+        private static List<Dictionary<string, object>> _cachedSsdTemps = new List<Dictionary<string, object>>();
+        private static readonly Dictionary<string, DateTime> _nextPowerMeterRetryUtc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static DateTime _nextEnergyMeterFallbackRetryUtc = DateTime.MinValue;
+        private static DateTime _lastSlowSamplerUtc = DateTime.MinValue;
+        private static DateTime _nextEmiRetryUtc = DateTime.MinValue;
 
         // ---- Background non-blocking telemetry sampler (GPU, Disk, Brightness) ----
         private static readonly object _telLock = new object();
@@ -139,9 +153,34 @@ namespace PulseApp
 
             lock (_lock)
             {
-                if (_cached != null && (DateTime.UtcNow - _lastPoll).TotalMilliseconds < 1100)
+                if (_cached != null && (DateTime.UtcNow - _lastPoll).TotalMilliseconds < 1800)
                     return _cached;
+
+                if (_pollInProgress)
+                {
+                    Monitor.Wait(_lock, 2500);
+                    if (_cached != null) return _cached;
+                }
+                _pollInProgress = true;
             }
+
+            try
+            {
+                return PollLiveSensorsCore(cpuPctHint, netTotalBps);
+            }
+            finally
+            {
+                lock (_lock)
+                {
+                    _pollInProgress = false;
+                    Monitor.PulseAll(_lock);
+                }
+            }
+        }
+
+        private static Dictionary<string, object> PollLiveSensorsCore(double cpuPctHint, double netTotalBps)
+        {
+            DateTime utcNow = DateTime.UtcNow;
 
             // 1. Live Battery Wattage, Voltage, Current, Remaining Wh (root\WMI: BatteryStatus)
             bool hasPower = false;
@@ -149,96 +188,124 @@ namespace PulseApp
             double watts = 0, chargeW = 0, dischargeW = 0, volts = 0, amps = 0, remWh = 0;
             int estRuntimeMin = -1;
             string powerState = "AC / Desktop";
-            try
+            if (utcNow >= _nextBatteryRetryUtc)
             {
-                using (var s = new ManagementObjectSearcher(@"root\WMI", "SELECT PowerOnline, Charging, Discharging, ChargeRate, DischargeRate, RemainingCapacity, Voltage FROM BatteryStatus"))
+                try
                 {
-                    foreach (ManagementObject o in s.Get())
+                    using (var s = new ManagementObjectSearcher(@"root\WMI", "SELECT PowerOnline, Charging, Discharging, ChargeRate, DischargeRate, RemainingCapacity, Voltage FROM BatteryStatus"))
+                    using (var col = s.Get())
                     {
-                        hasPower = true;
-                        powerOnline = o["PowerOnline"] != null && Convert.ToBoolean(o["PowerOnline"]);
-                        charging = o["Charging"] != null && Convert.ToBoolean(o["Charging"]);
-                        discharging = o["Discharging"] != null && Convert.ToBoolean(o["Discharging"]);
-                        uint cr = o["ChargeRate"] != null ? Convert.ToUInt32(o["ChargeRate"]) : 0;
-                        uint dr = o["DischargeRate"] != null ? Convert.ToUInt32(o["DischargeRate"]) : 0;
-                        uint rc = o["RemainingCapacity"] != null ? Convert.ToUInt32(o["RemainingCapacity"]) : 0;
-                        uint v = o["Voltage"] != null ? Convert.ToUInt32(o["Voltage"]) : 0;
+                        foreach (ManagementObject o in col)
+                        {
+                            using (o)
+                            {
+                                hasPower = true;
+                                powerOnline = o["PowerOnline"] != null && Convert.ToBoolean(o["PowerOnline"]);
+                                charging = o["Charging"] != null && Convert.ToBoolean(o["Charging"]);
+                                discharging = o["Discharging"] != null && Convert.ToBoolean(o["Discharging"]);
+                                uint cr = o["ChargeRate"] != null ? Convert.ToUInt32(o["ChargeRate"]) : 0;
+                                uint dr = o["DischargeRate"] != null ? Convert.ToUInt32(o["DischargeRate"]) : 0;
+                                uint rc = o["RemainingCapacity"] != null ? Convert.ToUInt32(o["RemainingCapacity"]) : 0;
+                                uint v = o["Voltage"] != null ? Convert.ToUInt32(o["Voltage"]) : 0;
 
-                        // Guard against ACPI 0xFFFFFFFF ("unknown") sentinel values on x86/ARM laptops
-                        if (cr == uint.MaxValue || cr > 500000u) cr = 0;
-                        if (dr == uint.MaxValue || dr > 500000u) dr = 0;
-                        if (rc == uint.MaxValue || rc > 500000u) rc = 0;
-                        if (v == uint.MaxValue || v > 60000u) v = 0;
+                                // Guard against ACPI 0xFFFFFFFF ("unknown") sentinel values on x86/ARM laptops
+                                if (cr == uint.MaxValue || cr > 500000u) cr = 0;
+                                if (dr == uint.MaxValue || dr > 500000u) dr = 0;
+                                if (rc == uint.MaxValue || rc > 500000u) rc = 0;
+                                if (v == uint.MaxValue || v > 60000u) v = 0;
 
-                        chargeW += cr / 1000.0;
-                        dischargeW += dr / 1000.0;
-                        remWh += rc / 1000.0;
-                        if (v > 0 && volts == 0) volts = v / 1000.0;
+                                chargeW += cr / 1000.0;
+                                dischargeW += dr / 1000.0;
+                                remWh += rc / 1000.0;
+                                if (v > 0 && volts == 0) volts = v / 1000.0;
+                            }
+                        }
+                    }
+                    if (hasPower)
+                    {
+                        if (charging && chargeW > 0.05) { watts = chargeW; powerState = "Charging"; }
+                        else if (discharging && dischargeW > 0.05) { watts = dischargeW; powerState = "Discharging"; }
+                        else if (powerOnline) { watts = chargeW; powerState = "Plugged In"; }
+                        else { watts = dischargeW; powerState = "On Battery"; }
+
+                        if (volts > 0.5 && watts > 0) amps = Math.Round(watts / volts, 2);
+                        if (discharging && dischargeW > 0.2 && remWh > 0) estRuntimeMin = (int)Math.Round(remWh / dischargeW * 60.0);
+                    }
+                    else
+                    {
+                        _nextBatteryRetryUtc = utcNow.AddSeconds(30);
                     }
                 }
-                if (hasPower)
+                catch
                 {
-                    if (charging && chargeW > 0.05) { watts = chargeW; powerState = "Charging"; }
-                    else if (discharging && dischargeW > 0.05) { watts = dischargeW; powerState = "Discharging"; }
-                    else if (powerOnline) { watts = chargeW; powerState = "Plugged In"; }
-                    else { watts = dischargeW; powerState = "On Battery"; }
-
-                    if (volts > 0.5 && watts > 0) amps = Math.Round(watts / volts, 2);
-                    if (discharging && dischargeW > 0.2 && remWh > 0) estRuntimeMin = (int)Math.Round(remWh / dischargeW * 60.0);
+                    _nextBatteryRetryUtc = utcNow.AddSeconds(30);
                 }
             }
-            catch { }
 
             // 2. High-Precision Thermal Zones (non-Admin! Works across Intel/AMD/Qualcomm laptops)
             var zones = new List<Dictionary<string, object>>();
             double maxTempC = -1, avgTempC = -1, minTempC = -1;
             int throttledZones = 0;
-            try
+            if (utcNow >= _nextThermalZoneInfoRetryUtc)
             {
-                using (var s = new ManagementObjectSearcher("SELECT Name, Temperature, HighPrecisionTemperature, ThrottleReasons FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation"))
+                try
                 {
-                    foreach (ManagementObject o in s.Get())
+                    using (var s = new ManagementObjectSearcher("SELECT Name, Temperature, HighPrecisionTemperature, ThrottleReasons FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation"))
+                    using (var col = s.Get())
                     {
-                        string rawName = (o["Name"] ?? "").ToString().Trim();
-                        double hp = o["HighPrecisionTemperature"] != null ? Convert.ToDouble(o["HighPrecisionTemperature"]) : 0;
-                        double coarse = o["Temperature"] != null ? Convert.ToDouble(o["Temperature"]) : 0;
-                        uint throttle = o["ThrottleReasons"] != null ? Convert.ToUInt32(o["ThrottleReasons"]) : 0;
-
-                        double c = 0;
-                        if (hp > 2000) c = (hp / 10.0) - 273.15;
-                        else if (coarse > 200) c = coarse - 273.15;
-                        else continue;
-
-                        // Filter out dummy/placeholder ACPI zones (e.g. static ~10.1°C on Intel Core Ultra)
-                        if (c < 18.0 || c > 125.0) continue;
-                        c = Math.Round(c, 1);
-                        if (throttle > 0) throttledZones++;
-
-                        string shortName = rawName.Replace(@"\_SB.", "").Replace(@"\SB.", "");
-                        zones.Add(new Dictionary<string, object>
+                        foreach (ManagementObject o in col)
                         {
-                            { "name", shortName },
-                            { "rawName", rawName },
-                            { "tempC", c },
-                            { "throttle", throttle }
-                        });
+                            using (o)
+                            {
+                                string rawName = (o["Name"] ?? "").ToString().Trim();
+                                double hp = o["HighPrecisionTemperature"] != null ? Convert.ToDouble(o["HighPrecisionTemperature"]) : 0;
+                                double coarse = o["Temperature"] != null ? Convert.ToDouble(o["Temperature"]) : 0;
+                                uint throttle = o["ThrottleReasons"] != null ? Convert.ToUInt32(o["ThrottleReasons"]) : 0;
+
+                                double c = 0;
+                                if (hp > 2000) c = (hp / 10.0) - 273.15;
+                                else if (coarse > 200) c = coarse - 273.15;
+                                else continue;
+
+                                // Filter out dummy/placeholder ACPI zones (e.g. static ~10.1°C on Intel Core Ultra)
+                                if (c < 18.0 || c > 125.0) continue;
+                                c = Math.Round(c, 1);
+                                if (throttle > 0) throttledZones++;
+
+                                string shortName = rawName.Replace(@"\_SB.", "").Replace(@"\SB.", "");
+                                zones.Add(new Dictionary<string, object>
+                                {
+                                    { "name", shortName },
+                                    { "rawName", rawName },
+                                    { "tempC", c },
+                                    { "throttle", throttle }
+                                });
+                            }
+                        }
+                    }
+                    if (zones.Count > 0)
+                    {
+                        zones = zones.OrderByDescending(z => Convert.ToDouble(z["tempC"])).ToList();
+                        maxTempC = Convert.ToDouble(zones.First()["tempC"]);
+                        minTempC = Convert.ToDouble(zones.Last()["tempC"]);
+                        avgTempC = Math.Round(zones.Average(z => Convert.ToDouble(z["tempC"])), 1);
+                    }
+                    else
+                    {
+                        _nextThermalZoneInfoRetryUtc = utcNow.AddSeconds(30);
                     }
                 }
-                if (zones.Count > 0)
+                catch
                 {
-                    zones = zones.OrderByDescending(z => Convert.ToDouble(z["tempC"])).ToList();
-                    maxTempC = Convert.ToDouble(zones.First()["tempC"]);
-                    minTempC = Convert.ToDouble(zones.Last()["tempC"]);
-                    avgTempC = Math.Round(zones.Average(z => Convert.ToDouble(z["tempC"])), 1);
+                    _nextThermalZoneInfoRetryUtc = utcNow.AddSeconds(30);
                 }
             }
-            catch { }
 
             string tempSource = zones.Count > 0 ? "ACPI Thermal Zones" : "unavailable";
             var fans = new List<Dictionary<string, object>>();
             double cpuClockMhz = 0, gpuClockMhz = 0;
 
-            // 2a. Built-in self-contained hardware sensor bridge (in-process inside Pulse.exe — zero external apps!)
+            // 2a. Built-in self-contained hardware sensor bridge (in-process inside SysDeck.exe — zero external apps!)
             try
             {
                 var hwSnap = HardwareBridge.Poll();
@@ -258,74 +325,96 @@ namespace PulseApp
             catch { }
 
             // 2b. MSAcpi_ThermalZoneTemperature fallback (works when elevated on OEMs with real ACPI zones)
-            if (zones.Count == 0)
+            if (zones.Count == 0 && utcNow >= _nextMsAcpiRetryUtc)
             {
                 try
                 {
                     using (var s = new ManagementObjectSearcher(@"root\WMI", "SELECT InstanceName, CurrentTemperature FROM MSAcpi_ThermalZoneTemperature"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            double raw = o["CurrentTemperature"] != null ? Convert.ToDouble(o["CurrentTemperature"]) : 0;
-                            double c = Math.Round((raw / 10.0) - 273.15, 1);
-                            if (c < 18.0 || c > 125.0) continue;
-                            string inst = (o["InstanceName"] ?? "ACPI").ToString();
-                            zones.Add(new Dictionary<string, object>
+                            using (o)
                             {
-                                { "name", inst.Replace(@"ACPI\ThermalZone\", "") },
-                                { "rawName", inst },
-                                { "tempC", c },
-                                { "throttle", 0 }
-                            });
+                                double raw = o["CurrentTemperature"] != null ? Convert.ToDouble(o["CurrentTemperature"]) : 0;
+                                double c = Math.Round((raw / 10.0) - 273.15, 1);
+                                if (c < 18.0 || c > 125.0) continue;
+                                string inst = (o["InstanceName"] ?? "ACPI").ToString();
+                                zones.Add(new Dictionary<string, object>
+                                {
+                                    { "name", inst.Replace(@"ACPI\ThermalZone\", "") },
+                                    { "rawName", inst },
+                                    { "tempC", c },
+                                    { "throttle", 0 }
+                                });
+                            }
                         }
                     }
                     if (zones.Count > 0) tempSource = "MSAcpi Thermal Zones";
+                    else _nextMsAcpiRetryUtc = utcNow.AddSeconds(60);
                 }
-                catch { }
+                catch
+                {
+                    _nextMsAcpiRetryUtc = utcNow.AddSeconds(60);
+                }
             }
 
-            // 2c. LibreHardwareMonitor / OpenHardwareMonitor WMI bridge (real CPU/GPU/SSD temps + fan RPM on ANY x86/x64 laptop)
-            foreach (string ns in new[] { @"root\LibreHardwareMonitor", @"root\OpenHardwareMonitor" })
+            // 2c. LibreHardwareMonitor / OpenHardwareMonitor WMI bridge (negative-cached 60s when missing)
+            string[] hwNamespaces = new[] { @"root\LibreHardwareMonitor", @"root\OpenHardwareMonitor" };
+            for (int nIdx = 0; nIdx < hwNamespaces.Length; nIdx++)
             {
+                string ns = hwNamespaces[nIdx];
+                DateTime nextRetry = nIdx == 0 ? _nextLhmRetryUtc : _nextOhmRetryUtc;
+                if (utcNow < nextRetry) continue;
+
                 bool foundInNs = false;
                 try
                 {
                     using (var s = new ManagementObjectSearcher(ns, "SELECT Name, SensorType, Value, Parent FROM Sensor WHERE SensorType = 'Temperature' OR SensorType = 'Fan'"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            string sType = (o["SensorType"] ?? "").ToString();
-                            string sName = (o["Name"] ?? "").ToString().Trim();
-                            double val = o["Value"] != null ? Convert.ToDouble(o["Value"]) : 0;
-                            if (double.IsNaN(val) || double.IsInfinity(val)) continue;
-                            foundInNs = true;
+                            using (o)
+                            {
+                                string sType = (o["SensorType"] ?? "").ToString();
+                                string sName = (o["Name"] ?? "").ToString().Trim();
+                                double val = o["Value"] != null ? Convert.ToDouble(o["Value"]) : 0;
+                                if (double.IsNaN(val) || double.IsInfinity(val)) continue;
+                                foundInNs = true;
 
-                            if (sType == "Temperature")
-                            {
-                                if (val < 18.0 || val > 125.0) continue;
-                                // Skip noisy individual duplicate "Core Distance to TjMax" readings
-                                if (sName.IndexOf("Distance to TjMax", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                                zones.Add(new Dictionary<string, object>
+                                if (sType == "Temperature")
                                 {
-                                    { "name", sName },
-                                    { "rawName", (o["Parent"] ?? "") + "/" + sName },
-                                    { "tempC", Math.Round(val, 1) },
-                                    { "throttle", 0 }
-                                });
-                            }
-                            else if (sType == "Fan" && val >= 0 && val < 15000)
-                            {
-                                fans.Add(new Dictionary<string, object>
+                                    if (val < 18.0 || val > 125.0) continue;
+                                    // Skip noisy individual duplicate "Core Distance to TjMax" readings
+                                    if (sName.IndexOf("Distance to TjMax", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                                    zones.Add(new Dictionary<string, object>
+                                    {
+                                        { "name", sName },
+                                        { "rawName", (o["Parent"] ?? "") + "/" + sName },
+                                        { "tempC", Math.Round(val, 1) },
+                                        { "throttle", 0 }
+                                    });
+                                }
+                                else if (sType == "Fan" && val >= 0 && val < 15000)
                                 {
-                                    { "name", sName },
-                                    { "rpm", Math.Round(val, 0) }
-                                });
+                                    fans.Add(new Dictionary<string, object>
+                                    {
+                                        { "name", sName },
+                                        { "rpm", Math.Round(val, 0) }
+                                    });
+                                }
                             }
                         }
                     }
                 }
                 catch { }
-                if (foundInNs && zones.Count > 0)
+                if (!foundInNs)
+                {
+                    if (nIdx == 0) _nextLhmRetryUtc = utcNow.AddSeconds(60);
+                    else _nextOhmRetryUtc = utcNow.AddSeconds(60);
+                }
+                else if (zones.Count > 0)
                 {
                     tempSource = ns.Contains("Libre") ? "LibreHardwareMonitor" : "OpenHardwareMonitor";
                     break;
@@ -340,47 +429,69 @@ namespace PulseApp
                 avgTempC = Math.Round(zones.Average(z => Convert.ToDouble(z["tempC"])), 1);
             }
 
-            // 3. NVMe / SSD Temperature & Wear (requires Admin on Windows — fails gracefully if non-Admin)
-            var ssdTemps = new List<Dictionary<string, object>>();
-            try
+            // 3. NVMe / SSD Temperature & Wear (skip when non-Admin; cache 30s when elevated)
+            var ssdTemps = _cachedSsdTemps;
+            if (Controls.IsElevated() && utcNow >= _nextStorageRelRetryUtc)
             {
-                using (var s = new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage", "SELECT DeviceId, Temperature, TemperatureMax, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter"))
+                var freshSsd = new List<Dictionary<string, object>>();
+                try
                 {
-                    foreach (ManagementObject o in s.Get())
+                    using (var s = new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage", "SELECT DeviceId, Temperature, TemperatureMax, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter"))
+                    using (var col = s.Get())
                     {
-                        int t = o["Temperature"] != null ? Convert.ToInt32(o["Temperature"]) : 0;
-                        if (t <= 0 || t > 120) continue;
-                        ssdTemps.Add(new Dictionary<string, object>
+                        foreach (ManagementObject o in col)
                         {
-                            { "deviceId", (o["DeviceId"] ?? "0").ToString() },
-                            { "tempC", t },
-                            { "maxC", o["TemperatureMax"] != null ? Convert.ToInt32(o["TemperatureMax"]) : 0 },
-                            { "wearPct", o["Wear"] != null ? Convert.ToInt32(o["Wear"]) : -1 },
-                            { "powerOnHours", o["PowerOnHours"] != null ? Convert.ToInt32(o["PowerOnHours"]) : -1 }
-                        });
+                            using (o)
+                            {
+                                int t = o["Temperature"] != null ? Convert.ToInt32(o["Temperature"]) : 0;
+                                if (t <= 0 || t > 120) continue;
+                                freshSsd.Add(new Dictionary<string, object>
+                                {
+                                    { "deviceId", (o["DeviceId"] ?? "0").ToString() },
+                                    { "tempC", t },
+                                    { "maxC", o["TemperatureMax"] != null ? Convert.ToInt32(o["TemperatureMax"]) : 0 },
+                                    { "wearPct", o["Wear"] != null ? Convert.ToInt32(o["Wear"]) : -1 },
+                                    { "powerOnHours", o["PowerOnHours"] != null ? Convert.ToInt32(o["PowerOnHours"]) : -1 }
+                                });
+                            }
+                        }
                     }
+                    _cachedSsdTemps = freshSsd;
+                    ssdTemps = freshSsd;
+                    _nextStorageRelRetryUtc = utcNow.AddSeconds(30);
+                }
+                catch
+                {
+                    _nextStorageRelRetryUtc = utcNow.AddSeconds(60);
                 }
             }
-            catch { }
 
-            // 4. Real PowerMeter counter (Win32_PerfFormattedData_PowerMeterCounter_PowerMeter — works non-Admin on Win 11!)
+            // 4. Real PowerMeter counter (negative-cache missing classes 60s)
             double sysPowerMeterW = -1;
             foreach (string pmClass in new[] { "Win32_PerfFormattedData_PowerMeterCounter_PowerMeter", "Win32_PerfFormattedData_Counters_PowerMeter" })
             {
+                DateTime retryAt;
+                if (_nextPowerMeterRetryUtc.TryGetValue(pmClass, out retryAt) && utcNow < retryAt) continue;
+                bool anyValid = false;
                 try
                 {
                     using (var s = new ManagementObjectSearcher("SELECT Name, Power FROM " + pmClass))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            string nm = (o["Name"] ?? "").ToString();
-                            if (nm.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
-                            double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
-                            if (mw > 0 && mw < 500000) { sysPowerMeterW = Math.Round(mw / 1000.0, 2); break; }
+                            using (o)
+                            {
+                                string nm = (o["Name"] ?? "").ToString();
+                                if (nm.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
+                                double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
+                                if (mw > 0 && mw < 500000) { sysPowerMeterW = Math.Round(mw / 1000.0, 2); anyValid = true; break; }
+                            }
                         }
                     }
                 }
                 catch { }
+                if (!anyValid) _nextPowerMeterRetryUtc[pmClass] = utcNow.AddSeconds(60);
                 if (sysPowerMeterW > 0) break;
             }
 
@@ -474,7 +585,7 @@ namespace PulseApp
 
             var t = new Thread(() =>
             {
-                while (true)
+                while (Program.IsRunning)
                 {
                     try
                     {
@@ -482,18 +593,6 @@ namespace PulseApp
                         Dictionary<int, double> byPid;
                         double gpuPct = SampleGpuUtilization(out foundGpu, out byPid);
                         double diskMBps = SampleDiskMBps();
-                        int bri = -1;
-                        bool hasBri = false;
-                        try
-                        {
-                            var bDict = Controls.GetBrightness();
-                            if (bDict != null && bDict.ContainsKey("available") && (bool)bDict["available"])
-                            {
-                                hasBri = true;
-                                bri = Convert.ToInt32(bDict["brightness"]);
-                            }
-                        }
-                        catch { }
 
                         bool aAvail = false, aMuted = false;
                         int aVol = 0;
@@ -511,9 +610,27 @@ namespace PulseApp
                         }
                         catch { }
 
-                        string cApp, mApp;
-                        bool cActive = IsCapabilityActive("webcam", out cApp);
-                        bool mActive = IsCapabilityActive("microphone", out mApp);
+                        bool doSlow = (DateTime.UtcNow - _lastSlowSamplerUtc).TotalSeconds >= 8.0;
+                        int bri = -1;
+                        bool hasBri = false;
+                        bool cActive = false, mActive = false;
+                        string cApp = "", mApp = "";
+                        if (doSlow)
+                        {
+                            _lastSlowSamplerUtc = DateTime.UtcNow;
+                            try
+                            {
+                                var bDict = Controls.GetBrightness();
+                                if (bDict != null && bDict.ContainsKey("available") && (bool)bDict["available"])
+                                {
+                                    hasBri = true;
+                                    bri = Convert.ToInt32(bDict["brightness"]);
+                                }
+                            }
+                            catch { }
+                            cActive = IsCapabilityActive("webcam", out cApp);
+                            mActive = IsCapabilityActive("microphone", out mApp);
+                        }
 
                         lock (_telLock)
                         {
@@ -521,16 +638,19 @@ namespace PulseApp
                             _hasGpu = foundGpu;
                             _gpuByPid = byPid;
                             _cachedDiskMBps = diskMBps;
-                            _cachedBrightness = bri;
-                            _hasBrightness = hasBri;
                             _audioAvailable = aAvail;
                             _audioVol = aVol;
                             _audioMuted = aMuted;
                             _audioPeak = aPeak;
-                            _cameraActive = cActive;
-                            _micActive = mActive;
-                            _cameraApp = cApp;
-                            _micApp = mApp;
+                            if (doSlow)
+                            {
+                                _cachedBrightness = bri;
+                                _hasBrightness = hasBri;
+                                _cameraActive = cActive;
+                                _micActive = mActive;
+                                _cameraApp = cApp;
+                                _micApp = mApp;
+                            }
                         }
                     }
                     catch { }
@@ -596,40 +716,44 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE UtilizationPercentage > 0"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        found = true;
-                        string name = (o["Name"] ?? "").ToString();
-                        double util = o["UtilizationPercentage"] != null ? Convert.ToDouble(o["UtilizationPercentage"]) : 0;
-                        if (util <= 0) continue;
-
-                        string eng = "other";
-                        string luid = "gpu0";
-                        int lIdx = name.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
-                        if (lIdx >= 0)
+                        using (o)
                         {
-                            int endP = name.IndexOf("_phys_", lIdx, StringComparison.OrdinalIgnoreCase);
-                            if (endP > lIdx) luid = name.Substring(lIdx, endP - lIdx);
-                        }
-                        int idx = name.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
-                        if (idx >= 0) eng = name.Substring(idx + 8);
-                        string engKey = luid + "|" + eng;
-                        if (!byEngine.ContainsKey(engKey)) byEngine[engKey] = 0;
-                        byEngine[engKey] += util;
+                            found = true;
+                            string name = (o["Name"] ?? "").ToString();
+                            double util = o["UtilizationPercentage"] != null ? Convert.ToDouble(o["UtilizationPercentage"]) : 0;
+                            if (util <= 0) continue;
 
-                        // Parse pid_XXXX_ from instance name
-                        if (name.StartsWith("pid_", StringComparison.OrdinalIgnoreCase))
-                        {
-                            int u2 = name.IndexOf('_', 4);
-                            if (u2 > 4)
+                            string eng = "other";
+                            string luid = "gpu0";
+                            int lIdx = name.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
+                            if (lIdx >= 0)
                             {
-                                int pid;
-                                if (int.TryParse(name.Substring(4, u2 - 4), out pid) && pid > 0)
+                                int endP = name.IndexOf("_phys_", lIdx, StringComparison.OrdinalIgnoreCase);
+                                if (endP > lIdx) luid = name.Substring(lIdx, endP - lIdx);
+                            }
+                            int idx = name.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
+                            if (idx >= 0) eng = name.Substring(idx + 8);
+                            string engKey = luid + "|" + eng;
+                            if (!byEngine.ContainsKey(engKey)) byEngine[engKey] = 0;
+                            byEngine[engKey] += util;
+
+                            // Parse pid_XXXX_ from instance name
+                            if (name.StartsWith("pid_", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int u2 = name.IndexOf('_', 4);
+                                if (u2 > 4)
                                 {
-                                    double cur;
-                                    if (!byPid.TryGetValue(pid, out cur) || util > cur)
-                                        byPid[pid] = Math.Min(100.0, util);
+                                    int pid;
+                                    if (int.TryParse(name.Substring(4, u2 - 4), out pid) && pid > 0)
+                                    {
+                                        double cur;
+                                        if (!byPid.TryGetValue(pid, out cur) || util > cur)
+                                            byPid[pid] = Math.Min(100.0, util);
+                                    }
                                 }
                             }
                         }
@@ -708,11 +832,15 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT DiskBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk WHERE Name='_Total'"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        double bps = o["DiskBytesPersec"] != null ? Convert.ToDouble(o["DiskBytesPersec"]) : 0;
-                        return Math.Round(Math.Max(0, bps / (1024.0 * 1024.0)), 2);
+                        using (o)
+                        {
+                            double bps = o["DiskBytesPersec"] != null ? Convert.ToDouble(o["DiskBytesPersec"]) : 0;
+                            return Math.Round(Math.Max(0, bps / (1024.0 * 1024.0)), 2);
+                        }
                     }
                 }
             }
@@ -720,28 +848,33 @@ namespace PulseApp
             return 0.0;
         }
 
-        // ---- WMI EnergyMeter fallback (Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter, works non-Admin!) ----
+        // ---- WMI EnergyMeter fallback (Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter, negative-cached 60s) ----
         private static EmiSnapshot PollEnergyMeterFallback()
         {
+            if (DateTime.UtcNow < _nextEnergyMeterFallbackRetryUtc) return null;
             try
             {
                 var rails = new List<EmiRailReading>();
                 using (var s = new ManagementObjectSearcher("SELECT Name, Power FROM Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        string name = (o["Name"] ?? "").ToString().Trim();
-                        if (string.IsNullOrEmpty(name) || name.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
-                        double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
-                        if (mw < 0 || mw > 500000) continue;
-                        string cat = CategorizeRail(name);
-                        rails.Add(new EmiRailReading
+                        using (o)
                         {
-                            Name = name,
-                            Category = cat,
-                            Color = ColorForCategory(cat),
-                            Watts = Math.Round(mw / 1000.0, 2)
-                        });
+                            string name = (o["Name"] ?? "").ToString().Trim();
+                            if (string.IsNullOrEmpty(name) || name.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
+                            double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
+                            if (mw < 0 || mw > 500000) continue;
+                            string cat = CategorizeRail(name);
+                            rails.Add(new EmiRailReading
+                            {
+                                Name = name,
+                                Category = cat,
+                                Color = ColorForCategory(cat),
+                                Watts = Math.Round(mw / 1000.0, 2)
+                            });
+                        }
                     }
                 }
                 if (rails.Count > 0)
@@ -755,8 +888,12 @@ namespace PulseApp
                         Rails = rails.OrderByDescending(r => r.Watts).ToList()
                     };
                 }
+                _nextEnergyMeterFallbackRetryUtc = DateTime.UtcNow.AddSeconds(60);
             }
-            catch { }
+            catch
+            {
+                _nextEnergyMeterFallbackRetryUtc = DateTime.UtcNow.AddSeconds(60);
+            }
             return null;
         }
 
@@ -765,14 +902,17 @@ namespace PulseApp
         {
             lock (_emiLock)
             {
-                if ((DateTime.UtcNow - _lastEmiPoll).TotalMilliseconds < 1100)
+                DateTime now = DateTime.UtcNow;
+                if (now < _nextEmiRetryUtc)
                     return _cachedEmi;
-                _lastEmiPoll = DateTime.UtcNow;
+                if ((now - _lastEmiPoll).TotalMilliseconds < 1800)
+                    return _cachedEmi;
+                _lastEmiPoll = now;
 
-                if (_emiDevices == null || (DateTime.UtcNow - _lastEmiEnum).TotalSeconds > 60)
+                if (_emiDevices == null || (now - _lastEmiEnum).TotalSeconds > 60)
                 {
                     _emiDevices = EnumerateEmiDevices();
-                    _lastEmiEnum = DateTime.UtcNow;
+                    _lastEmiEnum = now;
                 }
 
                 var snap = new EmiSnapshot();
@@ -784,6 +924,7 @@ namespace PulseApp
                     snap.Status = "unavailable";
                     snap.Detail = "No Windows EMI energy meter device exposed on this system.";
                     _cachedEmi = snap;
+                    _nextEmiRetryUtc = now.AddSeconds(60);
                     return snap;
                 }
 
@@ -841,9 +982,15 @@ namespace PulseApp
                 else if (anyCalibrating)
                     snap.Status = "calibrating";
                 else if (anyAccessDenied)
+                {
                     snap.Status = "access_denied";
+                    _nextEmiRetryUtc = now.AddSeconds(45);
+                }
                 else
+                {
                     snap.Status = "no_data";
+                    _nextEmiRetryUtc = now.AddSeconds(45);
+                }
 
                 _cachedEmi = snap;
                 return snap;

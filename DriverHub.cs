@@ -41,6 +41,12 @@ namespace PulseApp
         private static List<Dictionary<string, object>> _wuUpdates = new List<Dictionary<string, object>>();
         private static List<Dictionary<string, object>> _vendorLinks = new List<Dictionary<string, object>>();
         private static List<string> _oemApps = new List<string>();
+        private static List<Dictionary<string, object>> _docks = new List<Dictionary<string, object>>();
+        private static List<Dictionary<string, object>> _peripherals = new List<Dictionary<string, object>>();
+        private static List<Dictionary<string, object>> _stagedOutranked = new List<Dictionary<string, object>>();
+        private static List<Dictionary<string, object>> _safetyFiltered = new List<Dictionary<string, object>>();
+        private static List<string> _companionApps = new List<string>();
+        private static string _dockStatus = "Not scanned yet";
         private static int _catalogQueriedCount = 0;
         private static string _wuStatus = "Not scanned yet";
         private static string _catalogStatus = "Not scanned yet";
@@ -105,6 +111,12 @@ namespace PulseApp
                     { "wuStatus", _wuStatus },
                     { "vendorLinks", new List<Dictionary<string, object>>(_vendorLinks) },
                     { "oemApps", new List<string>(_oemApps) },
+                    { "docks", new List<Dictionary<string, object>>(_docks) },
+                    { "peripherals", new List<Dictionary<string, object>>(_peripherals) },
+                    { "dockStatus", _dockStatus },
+                    { "stagedOutranked", new List<Dictionary<string, object>>(_stagedOutranked) },
+                    { "safetyFiltered", new List<Dictionary<string, object>>(_safetyFiltered) },
+                    { "companionApps", new List<string>(_companionApps) },
                     { "isAdmin", Controls.IsElevated() },
                     { "osArch", DetectSystemArch() },
                     { "powerOnline", SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online },
@@ -159,14 +171,18 @@ namespace PulseApp
                 try
                 {
                     using (var s = new ManagementObjectSearcher("SELECT OSArchitecture FROM Win32_OperatingSystem"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            string oa = (o["OSArchitecture"] ?? "").ToString().ToUpperInvariant();
-                            if (oa.Contains("ARM")) result = "ARM64";
-                            else if (oa.Contains("64")) result = "AMD64";
-                            else if (oa.Contains("32")) result = "x86";
-                            break;
+                            using (o)
+                            {
+                                string oa = (o["OSArchitecture"] ?? "").ToString().ToUpperInvariant();
+                                if (oa.Contains("ARM")) result = "ARM64";
+                                else if (oa.Contains("64")) result = "AMD64";
+                                else if (oa.Contains("32")) result = "x86";
+                                break;
+                            }
                         }
                     }
                 }
@@ -228,6 +244,18 @@ namespace PulseApp
             catch { }
             if (ServicePointManager.DefaultConnectionLimit < 12)
                 ServicePointManager.DefaultConnectionLimit = 12;
+        }
+
+        private sealed class TimeoutWebClient : WebClient
+        {
+            private readonly int _timeoutMs;
+            public TimeoutWebClient(int timeoutMs) { _timeoutMs = timeoutMs; }
+            protected override WebRequest GetWebRequest(Uri address)
+            {
+                WebRequest req = base.GetWebRequest(address);
+                if (req != null) req.Timeout = _timeoutMs;
+                return req;
+            }
         }
 
         private class LocalDriver
@@ -301,38 +329,50 @@ namespace PulseApp
                 try
                 {
                     using (var s = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            sysMfg = (o["Manufacturer"] ?? "").ToString().Trim();
-                            sysModel = (o["Model"] ?? "").ToString().Trim();
+                            using (o)
+                            {
+                                sysMfg = (o["Manufacturer"] ?? "").ToString().Trim();
+                                sysModel = (o["Model"] ?? "").ToString().Trim();
+                            }
                         }
                     }
                     using (var s = new ManagementObjectSearcher("SELECT Name FROM Win32_Processor"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get()) { cpuName = (o["Name"] ?? "").ToString().Trim(); break; }
+                        foreach (ManagementObject o in col)
+                        {
+                            using (o) { cpuName = (o["Name"] ?? "").ToString().Trim(); break; }
+                        }
                     }
                     using (var s = new ManagementObjectSearcher("SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            string dtStr = "Unknown";
-                            if (o["ReleaseDate"] != null)
+                            using (o)
                             {
-                                try
+                                string dtStr = "Unknown";
+                                if (o["ReleaseDate"] != null)
                                 {
-                                    DateTime bd = ManagementDateTimeConverter.ToDateTime(o["ReleaseDate"].ToString());
-                                    dtStr = bd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                                    try
+                                    {
+                                        DateTime bd = ManagementDateTimeConverter.ToDateTime(o["ReleaseDate"].ToString());
+                                        dtStr = bd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                                    }
+                                    catch { }
                                 }
-                                catch { }
+                                biosDict["manufacturer"] = (o["Manufacturer"] ?? sysMfg).ToString().Trim();
+                                biosDict["version"] = (o["SMBIOSBIOSVersion"] ?? "Unknown").ToString().Trim();
+                                biosDict["releaseDate"] = dtStr;
+                                biosDict["system"] = (sysMfg + " " + sysModel).Trim();
+                                biosDict["cpu"] = cpuName;
+                                biosDict["arch"] = osArch;
+                                break;
                             }
-                            biosDict["manufacturer"] = (o["Manufacturer"] ?? sysMfg).ToString().Trim();
-                            biosDict["version"] = (o["SMBIOSBIOSVersion"] ?? "Unknown").ToString().Trim();
-                            biosDict["releaseDate"] = dtStr;
-                            biosDict["system"] = (sysMfg + " " + sysModel).Trim();
-                            biosDict["cpu"] = cpuName;
-                            biosDict["arch"] = osArch;
-                            break;
                         }
                     }
                 }
@@ -342,46 +382,101 @@ namespace PulseApp
                     biosDict["arch"] = osArch;
 
                 var oemApps = DetectOemApps();
-                var vendorLinks = BuildVendorLinks(sysMfg, sysModel, cpuName);
+                var companionApps = DriverResearch.DetectCompanionApps();
 
-                // Problem / Disabled PnP Devices
+                // Fetch Win32_PnPEntity & Win32_PnPSignedDriver ONCE and share with DriverResearch (no duplicate WMI scans!)
+                var pnpSnapshots = new List<DriverResearch.PnpEntitySnapshot>();
                 var problems = new List<Dictionary<string, object>>();
                 var firmwareList = new List<Dictionary<string, object>>();
                 try
                 {
-                    using (var s = new ManagementObjectSearcher("SELECT Name, DeviceID, PNPClass, ConfigManagerErrorCode, Status FROM Win32_PnPEntity"))
+                    using (var s = new ManagementObjectSearcher("SELECT Name, DeviceID, PNPClass, ConfigManagerErrorCode, Status, HardwareID FROM Win32_PnPEntity"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            string name = (o["Name"] ?? "").ToString().Trim();
-                            string devId = (o["DeviceID"] ?? "").ToString().Trim();
-                            string cls = (o["PNPClass"] ?? "").ToString().Trim();
-                            uint code = o["ConfigManagerErrorCode"] != null ? Convert.ToUInt32(o["ConfigManagerErrorCode"]) : 0;
-
-                            if (code != 0)
+                            using (o)
                             {
-                                problems.Add(new Dictionary<string, object>
+                                string name = (o["Name"] ?? "").ToString().Trim();
+                                string devId = (o["DeviceID"] ?? "").ToString().Trim();
+                                string cls = (o["PNPClass"] ?? "").ToString().Trim();
+                                string status = (o["Status"] ?? "OK").ToString().Trim();
+                                uint code = o["ConfigManagerErrorCode"] != null ? Convert.ToUInt32(o["ConfigManagerErrorCode"]) : 0;
+                                pnpSnapshots.Add(new DriverResearch.PnpEntitySnapshot
                                 {
-                                    { "name", name },
-                                    { "class", cls },
-                                    { "code", (int)code },
-                                    { "meaning", ExplainPnpCode((int)code) },
-                                    { "deviceId", devId }
+                                    Name = name,
+                                    DeviceId = devId,
+                                    PnpClass = cls,
+                                    ErrorCode = code,
+                                    Status = status,
+                                    HardwareIds = o["HardwareID"] as string[]
                                 });
-                            }
-                            if (string.Equals(cls, "Firmware", StringComparison.OrdinalIgnoreCase))
-                            {
-                                firmwareList.Add(new Dictionary<string, object>
+
+                                if (code != 0)
                                 {
-                                    { "name", name },
-                                    { "status", (o["Status"] ?? "OK").ToString() },
-                                    { "deviceId", devId }
+                                    problems.Add(new Dictionary<string, object>
+                                    {
+                                        { "name", name },
+                                        { "class", cls },
+                                        { "code", (int)code },
+                                        { "meaning", ExplainPnpCode((int)code) },
+                                        { "deviceId", devId }
+                                    });
+                                }
+                                if (string.Equals(cls, "Firmware", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    firmwareList.Add(new Dictionary<string, object>
+                                    {
+                                        { "name", name },
+                                        { "status", status },
+                                        { "deviceId", devId }
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                var signedSnapshots = new List<DriverResearch.SignedDriverSnapshot>();
+                try
+                {
+                    using (var s = new ManagementObjectSearcher("SELECT DeviceClass, DeviceName, DeviceID, Manufacturer, DriverProviderName, InfName, DriverVersion, DriverDate, HardWareID FROM Win32_PnPSignedDriver"))
+                    using (var col = s.Get())
+                    {
+                        foreach (ManagementObject o in col)
+                        {
+                            using (o)
+                            {
+                                signedSnapshots.Add(new DriverResearch.SignedDriverSnapshot
+                                {
+                                    DeviceClass = (o["DeviceClass"] ?? "").ToString().Trim(),
+                                    DeviceName = (o["DeviceName"] ?? "").ToString().Trim(),
+                                    DeviceId = (o["DeviceID"] ?? "").ToString().Trim(),
+                                    Manufacturer = (o["Manufacturer"] ?? "").ToString().Trim(),
+                                    Provider = (o["DriverProviderName"] ?? "").ToString().Trim(),
+                                    InfName = (o["InfName"] ?? "").ToString().Trim(),
+                                    DriverVersion = (o["DriverVersion"] ?? "").ToString().Trim(),
+                                    DriverDateRaw = o["DriverDate"] != null ? o["DriverDate"].ToString() : null,
+                                    HardwareId = (o["HardWareID"] ?? "").ToString().Trim()
                                 });
                             }
                         }
                     }
                 }
                 catch { }
+
+                List<Dictionary<string, object>> docks;
+                List<Dictionary<string, object>> peripherals;
+                string dockSummary;
+                lock (_lock)
+                {
+                    _progressPct = 16.0;
+                    _statusText = "Discovering connected docks, USB peripherals & firmware...";
+                    _safetyFiltered = new List<Dictionary<string, object>>();
+                }
+                DriverResearch.ScanDocksAndPeripherals(companionApps, pnpSnapshots, signedSnapshots, out docks, out peripherals, out dockSummary);
+                var vendorLinks = BuildVendorLinks(sysMfg, sysModel, cpuName, docks, peripherals);
 
                 // Key Signed Drivers (enriched via Win32_PnPEntity.GetDeviceProperties to avoid WMI locale-swapped dates
                 // and capture full HardwareIDs + MatchingDeviceId for OEM SUBSYS rank detection)
@@ -389,119 +484,113 @@ namespace PulseApp
                 var allLocal = new List<LocalDriver>();
                 var keyClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    "DISPLAY", "NET", "BLUETOOTH", "MEDIA", "FIRMWARE", "SCSIADAPTER", "CAMERA", "COMPUTE"
+                    "DISPLAY", "NET", "BLUETOOTH", "MEDIA", "FIRMWARE", "SCSIADAPTER", "CAMERA", "COMPUTE",
+                    "COMPUTEACCELERATOR", "BIOMETRIC", "MONITOR", "SYSTEM", "SOFTWARECOMPONENT", "AUDIOPROCESSINGOBJECT"
                 };
-                try
+                foreach (var o in signedSnapshots)
                 {
-                    using (var s = new ManagementObjectSearcher("SELECT DeviceClass, DeviceName, DeviceID, Manufacturer, DriverProviderName, InfName, DriverVersion, DriverDate, HardWareID FROM Win32_PnPSignedDriver"))
+                    string name = o.DeviceName;
+                    string cls = o.DeviceClass;
+                    if (string.IsNullOrEmpty(name) || !keyClasses.Contains(cls)) continue;
+
+                    string devId = o.DeviceId;
+                    string hwid = o.HardwareId;
+                    string ver = o.DriverVersion;
+                    string mfg = o.Manufacturer;
+                    string provider = o.Provider;
+                    string infName = o.InfName;
+                    string matchingId = "";
+                    var allHwids = new List<string>();
+
+                    DateTime dd = DateTime.MinValue;
+                    bool hasDate = false;
+                    if (o.DriverDateRaw != null)
                     {
-                        foreach (ManagementObject o in s.Get())
+                        try
                         {
-                            string name = (o["DeviceName"] ?? "").ToString().Trim();
-                            string cls = (o["DeviceClass"] ?? "").ToString().Trim();
-                            if (string.IsNullOrEmpty(name) || !keyClasses.Contains(cls)) continue;
+                            dd = ManagementDateTimeConverter.ToDateTime(o.DriverDateRaw);
+                            hasDate = dd.Year >= 1995;
+                        }
+                        catch { }
+                    }
 
-                            string devId = (o["DeviceID"] ?? "").ToString().Trim();
-                            string hwid = (o["HardWareID"] ?? "").ToString().Trim();
-                            string ver = (o["DriverVersion"] ?? "").ToString().Trim();
-                            string mfg = (o["Manufacturer"] ?? "").ToString().Trim();
-                            string provider = (o["DriverProviderName"] ?? "").ToString().Trim();
-                            string infName = (o["InfName"] ?? "").ToString().Trim();
-                            string matchingId = "";
-                            var allHwids = new List<string>();
-
-                            DateTime dd = DateTime.MinValue;
-                            bool hasDate = false;
-                            if (o["DriverDate"] != null)
+                    Dictionary<string, object> pnpProps;
+                    if (!string.IsNullOrEmpty(devId) && propMap.TryGetValue(devId, out pnpProps))
+                    {
+                        object vObj;
+                        if (pnpProps.TryGetValue("DriverDate", out vObj) && vObj is DateTime)
+                        {
+                            DateTime pd = (DateTime)vObj;
+                            if (pd.Year >= 1995) { dd = pd; hasDate = true; }
+                        }
+                        if (pnpProps.TryGetValue("DriverVersion", out vObj) && vObj != null)
+                        {
+                            string pv = vObj.ToString().Trim();
+                            if (!string.IsNullOrEmpty(pv)) ver = pv;
+                        }
+                        if (pnpProps.TryGetValue("DriverInfPath", out vObj) && vObj != null)
+                        {
+                            string pi = vObj.ToString().Trim();
+                            if (!string.IsNullOrEmpty(pi)) infName = pi;
+                        }
+                        if (pnpProps.TryGetValue("DriverProvider", out vObj) && vObj != null)
+                        {
+                            string pp = vObj.ToString().Trim();
+                            if (!string.IsNullOrEmpty(pp)) provider = pp;
+                        }
+                        if (pnpProps.TryGetValue("MatchingDeviceId", out vObj) && vObj != null)
+                        {
+                            matchingId = vObj.ToString().Trim();
+                        }
+                        if (pnpProps.TryGetValue("HardwareIds", out vObj) && vObj is string[])
+                        {
+                            foreach (string h in (string[])vObj)
                             {
-                                try
-                                {
-                                    dd = ManagementDateTimeConverter.ToDateTime(o["DriverDate"].ToString());
-                                    hasDate = dd.Year >= 1995;
-                                }
-                                catch { }
+                                string ht = (h ?? "").Trim();
+                                if (!string.IsNullOrEmpty(ht) && !allHwids.Contains(ht, StringComparer.OrdinalIgnoreCase))
+                                    allHwids.Add(ht);
                             }
-
-                            Dictionary<string, object> pnpProps;
-                            if (!string.IsNullOrEmpty(devId) && propMap.TryGetValue(devId, out pnpProps))
-                            {
-                                object vObj;
-                                if (pnpProps.TryGetValue("DriverDate", out vObj) && vObj is DateTime)
-                                {
-                                    DateTime pd = (DateTime)vObj;
-                                    if (pd.Year >= 1995) { dd = pd; hasDate = true; }
-                                }
-                                if (pnpProps.TryGetValue("DriverVersion", out vObj) && vObj != null)
-                                {
-                                    string pv = vObj.ToString().Trim();
-                                    if (!string.IsNullOrEmpty(pv)) ver = pv;
-                                }
-                                if (pnpProps.TryGetValue("DriverInfPath", out vObj) && vObj != null)
-                                {
-                                    string pi = vObj.ToString().Trim();
-                                    if (!string.IsNullOrEmpty(pi)) infName = pi;
-                                }
-                                if (pnpProps.TryGetValue("DriverProvider", out vObj) && vObj != null)
-                                {
-                                    string pp = vObj.ToString().Trim();
-                                    if (!string.IsNullOrEmpty(pp)) provider = pp;
-                                }
-                                if (pnpProps.TryGetValue("MatchingDeviceId", out vObj) && vObj != null)
-                                {
-                                    matchingId = vObj.ToString().Trim();
-                                }
-                                if (pnpProps.TryGetValue("HardwareIds", out vObj) && vObj is string[])
-                                {
-                                    foreach (string h in (string[])vObj)
-                                    {
-                                        string ht = (h ?? "").Trim();
-                                        if (!string.IsNullOrEmpty(ht) && !allHwids.Contains(ht, StringComparer.OrdinalIgnoreCase))
-                                            allHwids.Add(ht);
-                                    }
-                                }
-                            }
-                            if (!string.IsNullOrEmpty(hwid) && !allHwids.Contains(hwid, StringComparer.OrdinalIgnoreCase))
-                                allHwids.Insert(0, hwid);
-                            if (allHwids.Count > 0 && string.IsNullOrEmpty(hwid))
-                                hwid = allHwids[0];
-
-                            bool isInbox = hasDate && dd.Year <= 2007;
-                            int ageDays = (hasDate && !isInbox) ? Math.Max(0, (int)(DateTime.Now - dd).TotalDays) : -1;
-
-                            string subsysQ = ExtractSubsysQuery(allHwids);
-                            string baseQ = ExtractCatalogQuery(hwid);
-                            if (string.IsNullOrEmpty(baseQ))
-                            {
-                                foreach (string h in allHwids)
-                                {
-                                    baseQ = ExtractCatalogQuery(h);
-                                    if (!string.IsNullOrEmpty(baseQ)) break;
-                                }
-                            }
-
-                            allLocal.Add(new LocalDriver
-                            {
-                                DeviceClass = cls,
-                                DeviceName = name,
-                                DeviceId = devId,
-                                Manufacturer = mfg,
-                                Provider = provider,
-                                InfName = infName,
-                                DriverVersion = ver,
-                                DriverDate = dd,
-                                HasDate = hasDate,
-                                IsInbox = isInbox,
-                                HardwareId = hwid,
-                                AllHardwareIds = allHwids,
-                                MatchingDeviceId = matchingId,
-                                SubsysQuery = subsysQ,
-                                CatalogQuery = baseQ,
-                                AgeDays = ageDays
-                            });
                         }
                     }
+                    if (!string.IsNullOrEmpty(hwid) && !allHwids.Contains(hwid, StringComparer.OrdinalIgnoreCase))
+                        allHwids.Insert(0, hwid);
+                    if (allHwids.Count > 0 && string.IsNullOrEmpty(hwid))
+                        hwid = allHwids[0];
+
+                    bool isInbox = hasDate && dd.Year <= 2007;
+                    int ageDays = (hasDate && !isInbox) ? Math.Max(0, (int)(DateTime.Now - dd).TotalDays) : -1;
+
+                    string subsysQ = ExtractSubsysQuery(allHwids);
+                    string baseQ = ExtractCatalogQuery(hwid);
+                    if (string.IsNullOrEmpty(baseQ))
+                    {
+                        foreach (string h in allHwids)
+                        {
+                            baseQ = ExtractCatalogQuery(h);
+                            if (!string.IsNullOrEmpty(baseQ)) break;
+                        }
+                    }
+
+                    allLocal.Add(new LocalDriver
+                    {
+                        DeviceClass = cls,
+                        DeviceName = name,
+                        DeviceId = devId,
+                        Manufacturer = mfg,
+                        Provider = provider,
+                        InfName = infName,
+                        DriverVersion = ver,
+                        DriverDate = dd,
+                        HasDate = hasDate,
+                        IsInbox = isInbox,
+                        HardwareId = hwid,
+                        AllHardwareIds = allHwids,
+                        MatchingDeviceId = matchingId,
+                        SubsysQuery = subsysQ,
+                        CatalogQuery = baseQ,
+                        AgeDays = ageDays
+                    });
                 }
-                catch { }
 
                 var keyDrivers = allLocal
                     .Where(d => !d.IsInbox)
@@ -530,6 +619,8 @@ namespace PulseApp
                     { "catalogQuery", d.CatalogQuery }
                 }).ToList();
 
+                var stagedOutranked = DriverResearch.DetectStagedOutrankedDrivers(driverOut);
+
                 lock (_lock)
                 {
                     _bios = biosDict;
@@ -538,43 +629,62 @@ namespace PulseApp
                     _drivers = driverOut;
                     _vendorLinks = vendorLinks;
                     _oemApps = oemApps;
+                    _companionApps = companionApps;
+                    _docks = docks;
+                    _peripherals = peripherals;
+                    _dockStatus = dockSummary;
+                    _stagedOutranked = stagedOutranked;
                     _progressPct = 32.0;
-                    _statusText = "Querying Microsoft Update Catalog by hardware ID...";
+                    _statusText = "Querying Microsoft Update Catalog by hardware ID (official stable only)...";
                 }
 
-                // 2. Direct Microsoft Update Catalog HWID scan
+                // 2. Direct Microsoft Update Catalog HWID scan (skip noisy inbox-only system devices)
                 var catalogCandidates = keyDrivers
-                    .Where(d => !string.IsNullOrEmpty(d.CatalogQuery))
+                    .Where(d => !string.IsNullOrEmpty(d.CatalogQuery) &&
+                                !string.IsNullOrEmpty(d.Provider) &&
+                                !d.Provider.Equals("Microsoft", StringComparison.OrdinalIgnoreCase))
                     .GroupBy(d => d.CatalogQuery, StringComparer.OrdinalIgnoreCase)
                     .Select(g => g.First())
                     .OrderBy(d => PriorityRank(d.DeviceClass))
-                    .Take(12)
+                    .Take(28)
                     .ToList();
 
                 var catalogResults = new List<Dictionary<string, object>>();
                 int queried = 0;
                 int catOk = 0;
                 int catErr = 0;
-                foreach (var drv in catalogCandidates)
-                {
-                    queried++;
-                    lock (_lock)
+                int totalCand = Math.Max(1, catalogCandidates.Count);
+                System.Threading.Tasks.Parallel.ForEach(
+                    catalogCandidates,
+                    new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 },
+                    drv =>
                     {
-                        _catalogQueriedCount = queried;
-                        _progressPct = 32.0 + (queried / (double)Math.Max(1, catalogCandidates.Count)) * 40.0;
-                        _statusText = "Catalog check (" + queried + "/" + catalogCandidates.Count + "): " + drv.DeviceName;
-                    }
-                    try
-                    {
-                        var found = QueryCatalogForDriver(drv, osArch);
-                        catOk++;
-                        if (found != null) catalogResults.Add(found);
-                    }
-                    catch
-                    {
-                        catErr++;
-                    }
-                }
+                        Dictionary<string, object> found = null;
+                        bool ok = false;
+                        try
+                        {
+                            found = QueryCatalogForDriver(drv, osArch, sysMfg);
+                            ok = true;
+                        }
+                        catch { }
+
+                        int qNow = Interlocked.Increment(ref queried);
+                        lock (_lock)
+                        {
+                            if (ok)
+                            {
+                                catOk++;
+                                if (found != null) catalogResults.Add(found);
+                            }
+                            else
+                            {
+                                catErr++;
+                            }
+                            _catalogQueriedCount = qNow;
+                            _progressPct = 32.0 + (qNow / (double)totalCand) * 40.0;
+                            _statusText = "Catalog check (" + qNow + "/" + catalogCandidates.Count + "): " + drv.DeviceName;
+                        }
+                    });
 
                 catalogResults = catalogResults
                     .OrderByDescending(x => x.ContainsKey("isNewer") && Convert.ToBoolean(x["isNewer"]))
@@ -703,49 +813,61 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher(
-                    "SELECT DeviceID, PNPClass FROM Win32_PnPEntity WHERE PNPClass='Display' OR PNPClass='Net' OR PNPClass='Bluetooth' OR PNPClass='MEDIA' OR PNPClass='Firmware' OR PNPClass='SCSIAdapter' OR PNPClass='Camera' OR PNPClass='Compute'"))
+                    "SELECT DeviceID, PNPClass FROM Win32_PnPEntity WHERE PNPClass='Display' OR PNPClass='Net' OR PNPClass='Bluetooth' OR PNPClass='MEDIA' OR PNPClass='Firmware' OR PNPClass='SCSIAdapter' OR PNPClass='Camera' OR PNPClass='Compute' OR PNPClass='ComputeAccelerator' OR PNPClass='Biometric' OR PNPClass='Monitor' OR PNPClass='System' OR PNPClass='SoftwareComponent' OR PNPClass='AudioProcessingObject'"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        try
+                        using (o)
                         {
-                            string devId = (o["DeviceID"] ?? "").ToString().Trim();
-                            if (string.IsNullOrEmpty(devId)) continue;
-                            ManagementBaseObject inParams = o.GetMethodParameters("GetDeviceProperties");
-                            inParams["devicePropertyKeys"] = keys;
-                            ManagementBaseObject outParams = o.InvokeMethod("GetDeviceProperties", inParams, null);
-                            if (outParams == null) continue;
-                            var props = outParams["deviceProperties"] as ManagementBaseObject[];
-                            if (props == null) continue;
-
-                            var dict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-                            foreach (var p in props)
+                            try
                             {
-                                string kn = (p["KeyName"] ?? "").ToString();
-                                object data = p["Data"];
-                                if (string.IsNullOrEmpty(kn) || data == null) continue;
-                                if (kn == "DEVPKEY_Device_DriverDate")
+                                string devId = (o["DeviceID"] ?? "").ToString().Trim();
+                                if (string.IsNullOrEmpty(devId)) continue;
+                                using (ManagementBaseObject inParams = o.GetMethodParameters("GetDeviceProperties"))
                                 {
-                                    try
+                                    inParams["devicePropertyKeys"] = keys;
+                                    using (ManagementBaseObject outParams = o.InvokeMethod("GetDeviceProperties", inParams, null))
                                     {
-                                        if (data is DateTime) dict["DriverDate"] = (DateTime)data;
-                                        else dict["DriverDate"] = ManagementDateTimeConverter.ToDateTime(data.ToString());
+                                        if (outParams == null) continue;
+                                        var props = outParams["deviceProperties"] as ManagementBaseObject[];
+                                        if (props == null) continue;
+
+                                        var dict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                                        foreach (var p in props)
+                                        {
+                                            if (p == null) continue;
+                                            using (p)
+                                            {
+                                                string kn = (p["KeyName"] ?? "").ToString();
+                                                object data = p["Data"];
+                                                if (string.IsNullOrEmpty(kn) || data == null) continue;
+                                                if (kn == "DEVPKEY_Device_DriverDate")
+                                                {
+                                                    try
+                                                    {
+                                                        if (data is DateTime) dict["DriverDate"] = (DateTime)data;
+                                                        else dict["DriverDate"] = ManagementDateTimeConverter.ToDateTime(data.ToString());
+                                                    }
+                                                    catch { }
+                                                }
+                                                else if (kn == "DEVPKEY_Device_DriverVersion") dict["DriverVersion"] = data.ToString().Trim();
+                                                else if (kn == "DEVPKEY_Device_DriverInfPath") dict["DriverInfPath"] = data.ToString().Trim();
+                                                else if (kn == "DEVPKEY_Device_DriverProvider") dict["DriverProvider"] = data.ToString().Trim();
+                                                else if (kn == "DEVPKEY_Device_MatchingDeviceId") dict["MatchingDeviceId"] = data.ToString().Trim();
+                                                else if (kn == "DEVPKEY_Device_HardwareIds")
+                                                {
+                                                    var arr = data as string[];
+                                                    if (arr != null) dict["HardwareIds"] = arr;
+                                                }
+                                            }
+                                        }
+                                        if (dict.Count > 0) map[devId] = dict;
                                     }
-                                    catch { }
-                                }
-                                else if (kn == "DEVPKEY_Device_DriverVersion") dict["DriverVersion"] = data.ToString().Trim();
-                                else if (kn == "DEVPKEY_Device_DriverInfPath") dict["DriverInfPath"] = data.ToString().Trim();
-                                else if (kn == "DEVPKEY_Device_DriverProvider") dict["DriverProvider"] = data.ToString().Trim();
-                                else if (kn == "DEVPKEY_Device_MatchingDeviceId") dict["MatchingDeviceId"] = data.ToString().Trim();
-                                else if (kn == "DEVPKEY_Device_HardwareIds")
-                                {
-                                    var arr = data as string[];
-                                    if (arr != null) dict["HardwareIds"] = arr;
                                 }
                             }
-                            if (dict.Count > 0) map[devId] = dict;
+                            catch { }
                         }
-                        catch { }
                     }
                 }
             }
@@ -768,31 +890,41 @@ namespace PulseApp
             {
                 string escaped = deviceId.Replace("\\", "\\\\").Replace("'", "\\'");
                 using (var s = new ManagementObjectSearcher("SELECT DeviceID FROM Win32_PnPEntity WHERE DeviceID='" + escaped + "'"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        ManagementBaseObject inParams = o.GetMethodParameters("GetDeviceProperties");
-                        inParams["devicePropertyKeys"] = keys;
-                        ManagementBaseObject outParams = o.InvokeMethod("GetDeviceProperties", inParams, null);
-                        if (outParams == null) break;
-                        var props = outParams["deviceProperties"] as ManagementBaseObject[];
-                        if (props == null) break;
-                        foreach (var p in props)
+                        using (o)
+                        using (ManagementBaseObject inParams = o.GetMethodParameters("GetDeviceProperties"))
                         {
-                            string kn = (p["KeyName"] ?? "").ToString();
-                            object data = p["Data"];
-                            if (string.IsNullOrEmpty(kn) || data == null) continue;
-                            if (kn == "DEVPKEY_Device_DriverVersion") result["DriverVersion"] = data.ToString().Trim();
-                            else if (kn == "DEVPKEY_Device_DriverInfPath") result["DriverInfPath"] = data.ToString().Trim();
-                            else if (kn == "DEVPKEY_Device_MatchingDeviceId") result["MatchingDeviceId"] = data.ToString().Trim();
-                            else if (kn == "DEVPKEY_Device_DriverDate")
+                            inParams["devicePropertyKeys"] = keys;
+                            using (ManagementBaseObject outParams = o.InvokeMethod("GetDeviceProperties", inParams, null))
                             {
-                                try
+                                if (outParams == null) break;
+                                var props = outParams["deviceProperties"] as ManagementBaseObject[];
+                                if (props == null) break;
+                                foreach (var p in props)
                                 {
-                                    if (data is DateTime) result["DriverDate"] = (DateTime)data;
-                                    else result["DriverDate"] = ManagementDateTimeConverter.ToDateTime(data.ToString());
+                                    if (p == null) continue;
+                                    using (p)
+                                    {
+                                        string kn = (p["KeyName"] ?? "").ToString();
+                                        object data = p["Data"];
+                                        if (string.IsNullOrEmpty(kn) || data == null) continue;
+                                        if (kn == "DEVPKEY_Device_DriverVersion") result["DriverVersion"] = data.ToString().Trim();
+                                        else if (kn == "DEVPKEY_Device_DriverInfPath") result["DriverInfPath"] = data.ToString().Trim();
+                                        else if (kn == "DEVPKEY_Device_MatchingDeviceId") result["MatchingDeviceId"] = data.ToString().Trim();
+                                        else if (kn == "DEVPKEY_Device_DriverDate")
+                                        {
+                                            try
+                                            {
+                                                if (data is DateTime) result["DriverDate"] = (DateTime)data;
+                                                else result["DriverDate"] = ManagementDateTimeConverter.ToDateTime(data.ToString());
+                                            }
+                                            catch { }
+                                        }
+                                    }
                                 }
-                                catch { }
                             }
                         }
                         break;
@@ -842,7 +974,7 @@ namespace PulseApp
 
             string url = "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(query);
             string html;
-            using (var wc = new WebClient())
+            using (var wc = new TimeoutWebClient(12000))
             {
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
@@ -856,7 +988,9 @@ namespace PulseApp
             var rows = Regex.Matches(sub, @"(?s)<tr[^>]*id=""([0-9a-f\-]{36})_R\d+""[^>]*>(.*?)</tr>");
             if (rows.Count == 0) return list;
 
-            bool deviceIsExtension = string.Equals(deviceClass, "EXTENSION", StringComparison.OrdinalIgnoreCase);
+            bool deviceIsExtension = string.Equals(deviceClass, "EXTENSION", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(deviceClass, "SOFTWARECOMPONENT", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(deviceClass, "AUDIOPROCESSINGOBJECT", StringComparison.OrdinalIgnoreCase);
 
             foreach (Match m in rows)
             {
@@ -883,6 +1017,19 @@ namespace PulseApp
                 // Never match Extension or SoftwareComponent packages for base hardware drivers
                 if (!deviceIsExtension && IsExtensionOrComponentTitle(title))
                     continue;
+                if (DriverResearch.IsBetaOrPreview(title) || DriverResearch.IsBetaOrPreview(prod))
+                {
+                    lock (_lock)
+                    {
+                        _safetyFiltered.Add(new Dictionary<string, object>
+                        {
+                            { "deviceName", query },
+                            { "title", title },
+                            { "reason", "Beta / Preview / Pre-release driver blocked" }
+                        });
+                    }
+                    continue;
+                }
                 if (prod.IndexOf("Server", StringComparison.OrdinalIgnoreCase) >= 0)
                     continue;
 
@@ -942,7 +1089,7 @@ namespace PulseApp
                 return null;
 
             string html;
-            using (var wc = new WebClient())
+            using (var wc = new TimeoutWebClient(12000))
             {
                 wc.Encoding = Encoding.UTF8;
                 wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
@@ -1120,10 +1267,12 @@ namespace PulseApp
             };
         }
 
-        private static Dictionary<string, object> QueryCatalogForDriver(LocalDriver drv, string osArch)
+        private static Dictionary<string, object> QueryCatalogForDriver(LocalDriver drv, string osArch, string sysMfg)
         {
             bool isFw = string.Equals(drv.DeviceClass, "FIRMWARE", StringComparison.OrdinalIgnoreCase);
-            bool deviceIsExt = string.Equals(drv.DeviceClass, "EXTENSION", StringComparison.OrdinalIgnoreCase);
+            bool deviceIsExt = string.Equals(drv.DeviceClass, "EXTENSION", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(drv.DeviceClass, "SOFTWARECOMPONENT", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(drv.DeviceClass, "AUDIOPROCESSINGOBJECT", StringComparison.OrdinalIgnoreCase);
             var allCandidates = new List<CatalogCandidate>();
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1189,6 +1338,37 @@ namespace PulseApp
                 // Reject Extension / Component INF packages disguised under generic hardware ID searches
                 if (!deviceIsExt && (IsExtensionOrComponentTitle(sv.DriverClass) || IsExtensionOrComponentTitle(sv.DriverModel)))
                     continue;
+
+                // Reject Beta / Preview / Engineering releases
+                if (DriverResearch.IsBetaOrPreview(c.Title) || DriverResearch.IsBetaOrPreview(sv.DriverModel))
+                {
+                    lock (_lock)
+                    {
+                        _safetyFiltered.Add(new Dictionary<string, object>
+                        {
+                            { "deviceName", drv.DeviceName },
+                            { "title", c.Title },
+                            { "reason", "Beta / Preview / Engineering release blocked" }
+                        });
+                    }
+                    continue;
+                }
+
+                // Reject Cross-OEM conflicting packages (e.g., Xiaomi monitor driver on an Honor laptop)
+                string oemBlockReason;
+                if (DriverResearch.IsCrossOemConflict(sysMfg, drv.DeviceClass, sv.Company, sv.DriverProvider, out oemBlockReason))
+                {
+                    lock (_lock)
+                    {
+                        _safetyFiltered.Add(new Dictionary<string, object>
+                        {
+                            { "deviceName", drv.DeviceName },
+                            { "title", c.Title },
+                            { "reason", oemBlockReason }
+                        });
+                    }
+                    continue;
+                }
 
                 // Re-check true date & version from ScopedView metadata
                 if (!IsNewerThanInstalled(c, sv, drv))
@@ -1318,7 +1498,7 @@ namespace PulseApp
             try
             {
                 ConfigureTls();
-                using (var wc = new WebClient())
+                using (var wc = new TimeoutWebClient(12000))
                 {
                     wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
                     wc.Headers.Add("Content-Type", "application/x-www-form-urlencoded");
@@ -1355,7 +1535,7 @@ namespace PulseApp
         public static Dictionary<string, object> StartAutoUpdate(bool includeFirmware, bool includeCatalog, bool includeWu)
         {
             if (!Controls.IsElevated())
-                return new Dictionary<string, object> { { "ok", false }, { "needsAdmin", true }, { "message", "Automatic driver & BIOS updates require Administrator privileges. Restart Pulse as Administrator." } };
+                return new Dictionary<string, object> { { "ok", false }, { "needsAdmin", true }, { "message", "Automatic driver & BIOS updates require Administrator privileges. Restart SysDeck as Administrator." } };
 
             lock (_lock)
             {
@@ -2360,7 +2540,7 @@ namespace PulseApp
             try
             {
                 string shutdownExe = GetSystemToolPath("shutdown.exe");
-                Process.Start(new ProcessStartInfo(shutdownExe, "/r /t 5 /c \"Pulse: Restarting to finish driver/BIOS update\"")
+                Process.Start(new ProcessStartInfo(shutdownExe, "/r /t 5 /c \"SysDeck: Restarting to finish driver/BIOS update\"")
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -2409,7 +2589,20 @@ namespace PulseApp
             return found;
         }
 
-        private static List<Dictionary<string, object>> BuildVendorLinks(string mfg, string model, string cpu)
+        public static string BuildReportMarkdown()
+        {
+            lock (_lock)
+            {
+                return DriverResearch.BuildMarkdownReport(
+                    _bios, _docks, _peripherals, _catalogUpdates, _wuUpdates,
+                    _stagedOutranked, _safetyFiltered, _problems, _companionApps, _vendorLinks, _lastScanTime);
+            }
+        }
+
+        private static List<Dictionary<string, object>> BuildVendorLinks(
+            string mfg, string model, string cpu,
+            List<Dictionary<string, object>> docks,
+            List<Dictionary<string, object>> peripherals)
         {
             var links = new List<Dictionary<string, object>>();
             links.Add(new Dictionary<string, object> { { "label", "Windows Optional Drivers" }, { "url", "ms-settings:windowsupdate-optionalupdates" }, { "kind", "system" } });
@@ -2420,7 +2613,13 @@ namespace PulseApp
             if (cpuUp.Contains("SNAPDRAGON") || cpuUp.Contains("QUALCOMM") || cpuUp.Contains("ORYON"))
                 links.Add(new Dictionary<string, object> { { "label", "Qualcomm Adreno Drivers" }, { "url", "https://softwarecenter.qualcomm.com/catalog" }, { "kind", "vendor" } });
             if (cpuUp.Contains("INTEL"))
+            {
                 links.Add(new Dictionary<string, object> { { "label", "Intel Driver & Support" }, { "url", "https://www.intel.com/content/www/us/en/support/detect.html" }, { "kind", "vendor" } });
+                links.Add(new Dictionary<string, object> { { "label", "Intel Arc Graphics (WHQL)" }, { "url", "https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html" }, { "kind", "vendor" } });
+                links.Add(new Dictionary<string, object> { { "label", "Intel Wi-Fi Drivers" }, { "url", "https://www.intel.com/content/www/us/en/download/19351/intel-wireless-wi-fi-drivers-for-windows-10-and-windows-11.html" }, { "kind", "vendor" } });
+                links.Add(new Dictionary<string, object> { { "label", "Intel Bluetooth Drivers" }, { "url", "https://www.intel.com/content/www/us/en/download/18649/intel-wireless-bluetooth-drivers-for-windows-10-and-windows-11.html" }, { "kind", "vendor" } });
+                links.Add(new Dictionary<string, object> { { "label", "Intel NPU (AI Boost)" }, { "url", "https://www.intel.com/content/www/us/en/download/794734/intel-npu-driver-windows.html" }, { "kind", "vendor" } });
+            }
             if (cpuUp.Contains("AMD") || cpuUp.Contains("RYZEN"))
                 links.Add(new Dictionary<string, object> { { "label", "AMD Drivers" }, { "url", "https://www.amd.com/en/support/download/drivers.html" }, { "kind", "vendor" } });
 
@@ -2431,9 +2630,16 @@ namespace PulseApp
             else if (all.Contains("DELL"))
                 links.Add(new Dictionary<string, object> { { "label", "Dell Support & BIOS" }, { "url", "https://www.dell.com/support/" }, { "kind", "oem" } });
             else if (all.Contains("HP"))
-                links.Add(new Dictionary<string, object> { { "label", "HP Support & BIOS" }, { "url", "https://support.hp.com/" }, { "kind", "oem" } });
+                links.Add(new Dictionary<string, object> { { "label", "HP Support & BIOS" }, { "kind", "oem" }, { "url", "https://support.hp.com/" } });
             else if (all.Contains("ASUS"))
                 links.Add(new Dictionary<string, object> { { "label", "ASUS Support & BIOS" }, { "url", "https://www.asus.com/support/" }, { "kind", "oem" } });
+
+            if (docks != null && docks.Any(d => d["modelCode"].ToString() == "40AY"))
+                links.Add(new Dictionary<string, object> { { "label", "ThinkPad Dock 40AY FW" }, { "url", "https://pcsupport.lenovo.com/us/en/solutions/ds548947" }, { "kind", "dock" } });
+            if (peripherals != null && peripherals.Any(p => p["name"].ToString().IndexOf("Jabra", StringComparison.OrdinalIgnoreCase) >= 0))
+                links.Add(new Dictionary<string, object> { { "label", "Jabra Direct FW Tool" }, { "url", "https://www.jabra.com/supportpages/jabra-direct" }, { "kind", "peripheral" } });
+            if (peripherals != null && peripherals.Any(p => p["name"].ToString().IndexOf("LG ", StringComparison.OrdinalIgnoreCase) >= 0))
+                links.Add(new Dictionary<string, object> { { "label", "LG Monitor Firmware" }, { "url", "https://www.lg.com/us/support/software-firmware-drivers" }, { "kind", "peripheral" } });
 
             return links;
         }
@@ -2485,6 +2691,7 @@ namespace PulseApp
             if (code == 43) return "Device reported problems (stopped by Windows)";
             if (code == 45) return "Currently disconnected";
             if (code == 52) return "Unsigned driver blocked";
+            if (code == 56) return "Class config pending (often benign on WAN Miniport/VPN)";
             return "PnP error code " + code;
         }
     }

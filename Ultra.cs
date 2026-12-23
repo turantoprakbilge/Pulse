@@ -89,8 +89,20 @@ namespace PulseApp
         private static System.Threading.Timer _pbTimer = null;
         private static readonly HashSet<string> _pbIgnore = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "system", "idle", "smss", "csrss", "wininit", "services", "lsass", "winlogon", "dwm", "explorer", "pulse", "fontdrvhost", "memory compression"
+            "system", "idle", "smss", "csrss", "wininit", "services", "lsass", "winlogon", "dwm", "explorer", "pulse", "sysdeck", "fontdrvhost", "memory compression"
         };
+
+        // ---- Process Security Cache (exePath + length + mtime -> sha256 + signer) ----
+        private class SecFileCacheEntry
+        {
+            public long Length;
+            public DateTime LastWriteUtc;
+            public string Sha256;
+            public bool Signed;
+            public string Signer;
+        }
+        private static readonly object _secCacheLock = new object();
+        private static readonly Dictionary<string, SecFileCacheEntry> _secCache = new Dictionary<string, SecFileCacheEntry>(StringComparer.OrdinalIgnoreCase);
 
         // ---- Telemetry History Ring Buffer (CSV/JSON export) ----
         private static readonly object _histLock = new object();
@@ -244,8 +256,20 @@ namespace PulseApp
         {
             bool enabled;
             double threshold;
-            lock (_pbLock) { enabled = _pbEnabled; threshold = _pbThresholdPct; }
-            if (!enabled) return;
+            Dictionary<int, double> oldPrev;
+            Dictionary<int, ProcessPriorityClass> restoredSnap;
+            Dictionary<int, int> streakSnap;
+            DateTime prevTime;
+            lock (_pbLock)
+            {
+                enabled = _pbEnabled;
+                threshold = _pbThresholdPct;
+                if (!enabled) return;
+                prevTime = _pbPrevTime;
+                oldPrev = new Dictionary<int, double>(_pbPrevMs);
+                restoredSnap = new Dictionary<int, ProcessPriorityClass>(_pbRestoredMap);
+                streakSnap = new Dictionary<int, int>(_pbStreak);
+            }
 
             try
             {
@@ -256,11 +280,8 @@ namespace PulseApp
                 DateTime now = DateTime.UtcNow;
                 int cores = Math.Max(1, Environment.ProcessorCount);
                 var newPrev = new Dictionary<int, double>();
-                double dtMs = 0;
-                lock (_pbLock)
-                {
-                    if (_pbPrevTime != DateTime.MinValue) dtMs = (now - _pbPrevTime).TotalMilliseconds;
-                }
+                double dtMs = prevTime != DateTime.MinValue ? (now - prevTime).TotalMilliseconds : 0;
+                var pendingLogs = new List<Tuple<string, int, string>>();
 
                 foreach (var p in Process.GetProcesses())
                 {
@@ -273,67 +294,69 @@ namespace PulseApp
 
                         if (dtMs < 500) continue;
                         double oldMs;
-                        lock (_pbLock)
-                        {
-                            if (!_pbPrevMs.TryGetValue(pid, out oldMs)) continue;
-                        }
+                        if (!oldPrev.TryGetValue(pid, out oldMs)) continue;
                         double cpuPct = (totalMs - oldMs) / (dtMs * cores) * 100.0;
                         string name = p.ProcessName;
 
-                        lock (_pbLock)
+                        if (_pbIgnore.Contains(name) || pid == (int)fgPid)
                         {
-                            if (_pbIgnore.Contains(name) || pid == (int)fgPid)
+                            ProcessPriorityClass orig;
+                            if (restoredSnap.TryGetValue(pid, out orig))
                             {
-                                // Restore immediately if user brought it to foreground
-                                if (_pbRestoredMap.ContainsKey(pid))
-                                {
-                                    try { p.PriorityClass = _pbRestoredMap[pid]; } catch { }
-                                    _pbRestoredMap.Remove(pid);
-                                    _pbStreak.Remove(pid);
-                                    AddPbLog(name, pid, "Restored priority (foreground/system).");
-                                }
-                                continue;
+                                try { p.PriorityClass = orig; } catch { }
+                                restoredSnap.Remove(pid);
+                                streakSnap.Remove(pid);
+                                pendingLogs.Add(Tuple.Create(name, pid, "Restored priority (foreground/system)."));
                             }
+                            continue;
+                        }
 
-                            if (cpuPct >= threshold)
+                        if (cpuPct >= threshold)
+                        {
+                            int st = streakSnap.ContainsKey(pid) ? streakSnap[pid] + 1 : 1;
+                            streakSnap[pid] = st;
+                            if (st >= 2 && !restoredSnap.ContainsKey(pid))
                             {
-                                int st = _pbStreak.ContainsKey(pid) ? _pbStreak[pid] + 1 : 1;
-                                _pbStreak[pid] = st;
-                                if (st >= 2 && !_pbRestoredMap.ContainsKey(pid))
+                                var orig = p.PriorityClass;
+                                if (orig == ProcessPriorityClass.Normal || orig == ProcessPriorityClass.AboveNormal)
                                 {
-                                    var orig = p.PriorityClass;
-                                    if (orig == ProcessPriorityClass.Normal || orig == ProcessPriorityClass.AboveNormal)
-                                    {
-                                        p.PriorityClass = ProcessPriorityClass.BelowNormal;
-                                        _pbRestoredMap[pid] = orig;
-                                        AddPbLog(name, pid, string.Format("Restrained ({0:0.0}% CPU) → BelowNormal", cpuPct));
-                                    }
+                                    p.PriorityClass = ProcessPriorityClass.BelowNormal;
+                                    restoredSnap[pid] = orig;
+                                    pendingLogs.Add(Tuple.Create(name, pid, string.Format("Restrained ({0:0.0}% CPU) → BelowNormal", cpuPct)));
                                 }
                             }
-                            else if (cpuPct < threshold * 0.4 && _pbRestoredMap.ContainsKey(pid))
-                            {
-                                try { p.PriorityClass = _pbRestoredMap[pid]; } catch { }
-                                _pbRestoredMap.Remove(pid);
-                                _pbStreak.Remove(pid);
-                                AddPbLog(name, pid, string.Format("Restored ({0:0.0}% CPU calmed down)", cpuPct));
-                            }
-                            else if (cpuPct < threshold * 0.5)
-                            {
-                                _pbStreak.Remove(pid);
-                            }
+                        }
+                        else if (cpuPct < threshold * 0.4 && restoredSnap.ContainsKey(pid))
+                        {
+                            try { p.PriorityClass = restoredSnap[pid]; } catch { }
+                            restoredSnap.Remove(pid);
+                            streakSnap.Remove(pid);
+                            pendingLogs.Add(Tuple.Create(name, pid, string.Format("Restored ({0:0.0}% CPU calmed down)", cpuPct)));
+                        }
+                        else if (cpuPct < threshold * 0.5)
+                        {
+                            streakSnap.Remove(pid);
                         }
                     }
                     catch { }
                     finally { try { p.Dispose(); } catch { } }
                 }
 
+                // Prune exited PIDs outside lock
+                foreach (var dead in restoredSnap.Keys.Where(k => !newPrev.ContainsKey(k)).ToList())
+                    restoredSnap.Remove(dead);
+                foreach (var dead in streakSnap.Keys.Where(k => !newPrev.ContainsKey(k)).ToList())
+                    streakSnap.Remove(dead);
+
                 lock (_pbLock)
                 {
+                    if (!_pbEnabled) return;
                     _pbPrevMs = newPrev;
                     _pbPrevTime = now;
-                    // Prune exited PIDs
-                    foreach (var dead in _pbRestoredMap.Keys.Where(k => !newPrev.ContainsKey(k)).ToList())
-                        _pbRestoredMap.Remove(dead);
+                    _pbRestoredMap = restoredSnap;
+                    _pbStreak = streakSnap;
+                    foreach (var log in pendingLogs)
+                        AddPbLog(log.Item1, log.Item2, log.Item3);
                 }
             }
             catch { }
@@ -418,45 +441,86 @@ namespace PulseApp
             string signer = "Unsigned / Unavailable";
             if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
             {
+                long fiLen = -1;
+                DateTime fiLwt = DateTime.MinValue;
+                bool cacheHit = false;
                 try
                 {
                     var fi = new FileInfo(exePath);
-                    if (fi.Length <= 200L * 1024L * 1024L)
+                    fiLen = fi.Length;
+                    fiLwt = fi.LastWriteTimeUtc;
+                    lock (_secCacheLock)
                     {
-                        using (var sha = SHA256.Create())
-                        using (var fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                        SecFileCacheEntry cached;
+                        if (_secCache.TryGetValue(exePath, out cached) && cached.Length == fiLen && cached.LastWriteUtc == fiLwt)
                         {
-                            sha256 = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                            sha256 = cached.Sha256;
+                            signed = cached.Signed;
+                            signer = cached.Signer;
+                            cacheHit = true;
                         }
                     }
                 }
                 catch { }
-                try
+
+                if (!cacheHit)
                 {
-                    var cert = X509Certificate.CreateFromSignedFile(exePath);
-                    if (cert != null)
+                    try
                     {
-                        signed = true;
-                        signer = cert.Subject;
-                        // Extract CN=... cleanly
-                        int cn = signer.IndexOf("CN=");
-                        if (cn >= 0)
+                        if (fiLen >= 0 && fiLen <= 200L * 1024L * 1024L)
                         {
-                            string rest = signer.Substring(cn + 3);
-                            if (rest.StartsWith("\""))
+                            using (var sha = SHA256.Create())
+                            using (var fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                             {
-                                int endQ = rest.IndexOf('"', 1);
-                                signer = endQ > 1 ? rest.Substring(1, endQ - 1) : rest.Trim('"');
-                            }
-                            else
-                            {
-                                int comma = rest.IndexOf(',');
-                                signer = comma > 0 ? rest.Substring(0, comma) : rest;
+                                sha256 = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
                             }
                         }
                     }
+                    catch { }
+                    try
+                    {
+                        using (var cert = X509Certificate.CreateFromSignedFile(exePath))
+                        {
+                            if (cert != null)
+                            {
+                                signed = true;
+                                signer = cert.Subject;
+                                int cn = signer.IndexOf("CN=");
+                                if (cn >= 0)
+                                {
+                                    string rest = signer.Substring(cn + 3);
+                                    if (rest.StartsWith("\""))
+                                    {
+                                        int endQ = rest.IndexOf('"', 1);
+                                        signer = endQ > 1 ? rest.Substring(1, endQ - 1) : rest.Trim('"');
+                                    }
+                                    else
+                                    {
+                                        int comma = rest.IndexOf(',');
+                                        signer = comma > 0 ? rest.Substring(0, comma) : rest;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { signed = false; signer = "Unsigned"; }
+
+                    if (fiLen >= 0)
+                    {
+                        lock (_secCacheLock)
+                        {
+                            if (_secCache.Count > 256) _secCache.Clear();
+                            _secCache[exePath] = new SecFileCacheEntry
+                            {
+                                Length = fiLen,
+                                LastWriteUtc = fiLwt,
+                                Sha256 = sha256,
+                                Signed = signed,
+                                Signer = signer
+                            };
+                        }
+                    }
                 }
-                catch { signed = false; signer = "Unsigned"; }
             }
 
             return new Dictionary<string, object>
@@ -611,8 +675,14 @@ namespace PulseApp
                     };
                     using (var p = Process.Start(psi))
                     {
-                        string output = p.StandardOutput.ReadToEnd();
-                        p.WaitForExit(25000);
+                        var outSb = new StringBuilder();
+                        p.OutputDataReceived += (s, e) => { if (e.Data != null) outSb.AppendLine(e.Data); };
+                        p.ErrorDataReceived += (s, e) => { };
+                        p.BeginOutputReadLine();
+                        p.BeginErrorReadLine();
+                        if (p.WaitForExit(25000)) p.WaitForExit();
+                        else { try { p.Kill(); } catch { } }
+                        string output = outSb.ToString();
                         var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                         bool tableStarted = false;
                         foreach (var raw in lines)

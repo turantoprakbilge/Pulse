@@ -114,25 +114,29 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName, MediaType, BusType, HealthStatus, Size, OperationalStatus FROM MSFT_PhysicalDisk"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        ulong sz = o["Size"] != null ? Convert.ToUInt64(o["Size"]) : 0;
-                        int media = o["MediaType"] != null ? Convert.ToInt32(o["MediaType"]) : 0;
-                        int bus = o["BusType"] != null ? Convert.ToInt32(o["BusType"]) : 0;
-                        int health = o["HealthStatus"] != null ? Convert.ToInt32(o["HealthStatus"]) : 0;
-
-                        string mediaStr = media == 4 ? "SSD" : media == 3 ? "HDD" : media == 5 ? "SCM" : "Storage";
-                        string busStr = bus == 17 ? "NVMe" : bus == 11 ? "SATA" : bus == 7 ? "USB" : bus == 12 ? "SD" : "Internal";
-                        string healthStr = health == 0 ? "Healthy" : health == 1 ? "Warning" : health == 2 ? "Unhealthy" : "Unknown";
-
-                        disks.Add(new Dictionary<string, object>
+                        using (o)
                         {
-                            { "name", (o["FriendlyName"] ?? "Disk").ToString().Trim() },
-                            { "type", busStr + " " + mediaStr },
-                            { "health", healthStr },
-                            { "sizeGb", Math.Round(sz / (1024.0 * 1024.0 * 1024.0), 0) }
-                        });
+                            ulong sz = o["Size"] != null ? Convert.ToUInt64(o["Size"]) : 0;
+                            int media = o["MediaType"] != null ? Convert.ToInt32(o["MediaType"]) : 0;
+                            int bus = o["BusType"] != null ? Convert.ToInt32(o["BusType"]) : 0;
+                            int health = o["HealthStatus"] != null ? Convert.ToInt32(o["HealthStatus"]) : 0;
+
+                            string mediaStr = media == 4 ? "SSD" : media == 3 ? "HDD" : media == 5 ? "SCM" : "Storage";
+                            string busStr = bus == 17 ? "NVMe" : bus == 11 ? "SATA" : bus == 7 ? "USB" : bus == 12 ? "SD" : "Internal";
+                            string healthStr = health == 0 ? "Healthy" : health == 1 ? "Warning" : health == 2 ? "Unhealthy" : "Unknown";
+
+                            disks.Add(new Dictionary<string, object>
+                            {
+                                { "name", (o["FriendlyName"] ?? "Disk").ToString().Trim() },
+                                { "type", busStr + " " + mediaStr },
+                                { "health", healthStr },
+                                { "sizeGb", Math.Round(sz / (1024.0 * 1024.0 * 1024.0), 0) }
+                            });
+                        }
                     }
                 }
             }
@@ -142,17 +146,21 @@ namespace PulseApp
                 try
                 {
                     using (var s = new ManagementObjectSearcher("SELECT Model, InterfaceType, Size, Status FROM Win32_DiskDrive"))
+                    using (var col = s.Get())
                     {
-                        foreach (ManagementObject o in s.Get())
+                        foreach (ManagementObject o in col)
                         {
-                            ulong sz = o["Size"] != null ? Convert.ToUInt64(o["Size"]) : 0;
-                            disks.Add(new Dictionary<string, object>
+                            using (o)
                             {
-                                { "name", (o["Model"] ?? "Disk").ToString().Trim() },
-                                { "type", (o["InterfaceType"] ?? "Drive").ToString() },
-                                { "health", (o["Status"] ?? "OK").ToString() },
-                                { "sizeGb", Math.Round(sz / (1024.0 * 1024.0 * 1024.0), 0) }
-                            });
+                                ulong sz = o["Size"] != null ? Convert.ToUInt64(o["Size"]) : 0;
+                                disks.Add(new Dictionary<string, object>
+                                {
+                                    { "name", (o["Model"] ?? "Disk").ToString().Trim() },
+                                    { "type", (o["InterfaceType"] ?? "Drive").ToString() },
+                                    { "health", (o["Status"] ?? "OK").ToString() },
+                                    { "sizeGb", Math.Round(sz / (1024.0 * 1024.0 * 1024.0), 0) }
+                                });
+                            }
                         }
                     }
                 }
@@ -262,33 +270,37 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Name, DriverVersion, AdapterRAM, CurrentRefreshRate, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        string gName = (o["Name"] ?? "GPU").ToString().Trim();
-                        ulong vram = o["AdapterRAM"] != null ? Convert.ToUInt64(o["AdapterRAM"]) : 0;
-                        ulong regBytes;
-                        if (regVram.TryGetValue(gName, out regBytes) && regBytes > vram)
-                            vram = regBytes;
-
-                        double vramMb = Math.Round(vram / (1024.0 * 1024.0), 0);
-                        bool integrated = IsLikelyIntegratedGpu(gName);
-                        double sharedMemMb = (integrated && totalRamMb > 0 && !gName.ToLowerInvariant().Contains("virtual"))
-                            ? Math.Round(totalRamMb * 0.5, 0)
-                            : 0;
-
-                        int w = o["CurrentHorizontalResolution"] != null ? Convert.ToInt32(o["CurrentHorizontalResolution"]) : 0;
-                        int h = o["CurrentVerticalResolution"] != null ? Convert.ToInt32(o["CurrentVerticalResolution"]) : 0;
-                        int hz = o["CurrentRefreshRate"] != null ? Convert.ToInt32(o["CurrentRefreshRate"]) : 0;
-                        gpus.Add(new Dictionary<string, object>
+                        using (o)
                         {
-                            { "name", gName },
-                            { "driver", (o["DriverVersion"] ?? "").ToString() },
-                            { "vramMb", vramMb },
-                            { "sharedMemMb", sharedMemMb },
-                            { "isIntegrated", integrated },
-                            { "resolution", (w > 0 && h > 0) ? (w + "x" + h + (hz > 0 ? " @ " + hz + "Hz" : "")) : "" }
-                        });
+                            string gName = (o["Name"] ?? "GPU").ToString().Trim();
+                            ulong vram = o["AdapterRAM"] != null ? Convert.ToUInt64(o["AdapterRAM"]) : 0;
+                            ulong regBytes;
+                            if (regVram.TryGetValue(gName, out regBytes) && regBytes > vram)
+                                vram = regBytes;
+
+                            double vramMb = Math.Round(vram / (1024.0 * 1024.0), 0);
+                            bool integrated = IsLikelyIntegratedGpu(gName);
+                            double sharedMemMb = (integrated && totalRamMb > 0 && !gName.ToLowerInvariant().Contains("virtual"))
+                                ? Math.Round(totalRamMb * 0.5, 0)
+                                : 0;
+
+                            int w = o["CurrentHorizontalResolution"] != null ? Convert.ToInt32(o["CurrentHorizontalResolution"]) : 0;
+                            int h = o["CurrentVerticalResolution"] != null ? Convert.ToInt32(o["CurrentVerticalResolution"]) : 0;
+                            int hz = o["CurrentRefreshRate"] != null ? Convert.ToInt32(o["CurrentRefreshRate"]) : 0;
+                            gpus.Add(new Dictionary<string, object>
+                            {
+                                { "name", gName },
+                                { "driver", (o["DriverVersion"] ?? "").ToString() },
+                                { "vramMb", vramMb },
+                                { "sharedMemMb", sharedMemMb },
+                                { "isIntegrated", integrated },
+                                { "resolution", (w > 0 && h > 0) ? (w + "x" + h + (hz > 0 ? " @ " + hz + "Hz" : "")) : "" }
+                            });
+                        }
                     }
                 }
             }
@@ -337,12 +349,16 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        double k = Convert.ToDouble(o["CurrentTemperature"]) / 10.0;
-                        double c = Math.Round(k - 273.15, 1);
-                        if (c >= 18.0 && c < 125.0) temps.Add(c);
+                        using (o)
+                        {
+                            double k = Convert.ToDouble(o["CurrentTemperature"]) / 10.0;
+                            double c = Math.Round(k - 273.15, 1);
+                            if (c >= 18.0 && c < 125.0) temps.Add(c);
+                        }
                     }
                 }
             }
@@ -463,14 +479,18 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher(@"root\SecurityCenter2", "SELECT displayName, productState FROM AntivirusProduct"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        antivirusName = (o["displayName"] ?? antivirusName).ToString();
-                        uint st = o["productState"] != null ? Convert.ToUInt32(o["productState"]) : 0;
-                        // Bit 0x1000 indicates real-time protection enabled
-                        if ((st & 0x1000) != 0) defenderOn = true;
-                        break;
+                        using (o)
+                        {
+                            antivirusName = (o["displayName"] ?? antivirusName).ToString();
+                            uint st = o["productState"] != null ? Convert.ToUInt32(o["productState"]) : 0;
+                            // Bit 0x1000 indicates real-time protection enabled
+                            if ((st & 0x1000) != 0) defenderOn = true;
+                            break;
+                        }
                     }
                 }
             }
@@ -693,15 +713,17 @@ namespace PulseApp
             var gpus = (List<Dictionary<string, object>>)gpuObj["gpus"];
 
             var sb = new StringBuilder();
-            sb.Append("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Pulse Laptop Report — " + WebUtility.HtmlEncode(Environment.MachineName) + "</title>");
-            sb.Append("<style>body{font-family:'Segoe UI',system-ui,sans-serif;background:#090b10;color:#eef2f9;margin:0;padding:32px;}");
-            sb.Append(".wrap{max-width:860px;margin:0 auto;}.card{background:#121723;border:1px solid #242e44;border-radius:14px;padding:20px;margin-bottom:16px;}");
-            sb.Append("h1{margin:0 0 6px;font-size:28px;}.muted{color:#8fa0bc;font-size:13px;}.score{font-size:52px;font-weight:800;color:#22d3ee;}");
-            sb.Append("table{width:100%;border-collapse:collapse;}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid #1e2638;font-size:13.5px;}");
-            sb.Append(".ok{color:#34d399;font-weight:700;}.warn{color:#fb7185;font-weight:700;}.info{color:#fbbf24;font-weight:700;}</style></head><body><div class='wrap'>");
-            sb.Append("<div class='card'><div style='display:flex;justify-content:space-between;align-items:center;'><div><h1>" + WebUtility.HtmlEncode(specs["model"].ToString()) + "</h1>");
-            sb.Append("<div class='muted'>Host: " + WebUtility.HtmlEncode(Environment.MachineName) + " · Generated " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " by Pulse ULTRA</div></div>");
-            sb.Append("<div style='text-align:right;'><div class='score'>" + audit["score"] + "/100</div><div class='muted'>Health Grade: " + audit["grade"] + "</div></div></div></div>");
+            sb.Append("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>SysDeck Hardware Report — " + WebUtility.HtmlEncode(Environment.MachineName) + "</title>");
+            sb.Append("<style>body{font-family:'Space Grotesk','Segoe UI Variable','Segoe UI',system-ui,sans-serif;background:#f2eee4;background-image:radial-gradient(rgba(21,20,18,0.055) 1px,transparent 1px);background-size:20px 20px;color:#151412;margin:0;padding:34px;}");
+            sb.Append(".wrap{max-width:880px;margin:0 auto;}.masthead{background:#151412;color:#f4f1ea;border:1.5px solid #2b2926;border-top:4px solid #ff4d1c;padding:22px 24px;margin-bottom:18px;}");
+            sb.Append(".card{background:#f7f4ec;border:1px solid #151412;padding:20px 22px;margin-bottom:16px;}");
+            sb.Append("h1{margin:0 0 6px;font-family:'Fraunces',Georgia,serif;font-size:28px;letter-spacing:-0.02em;}h3{margin:0 0 12px;font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:11px;letter-spacing:0.15em;text-transform:uppercase;border-bottom:2px solid #151412;padding-bottom:8px;}");
+            sb.Append(".muted{color:#a39e93;font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;}.score{font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:48px;font-weight:800;color:#ff4d1c;line-height:1;}");
+            sb.Append("table{width:100%;border-collapse:collapse;}td,th{text-align:left;padding:9px 10px;border-bottom:1px solid rgba(21,20,18,0.14);font-size:13px;}th{font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#656056;width:170px;}");
+            sb.Append(".ok{color:#059669;font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:11px;font-weight:700;}.warn{color:#dc2626;font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:11px;font-weight:700;}.info{color:#b45309;font-family:'JetBrains Mono','Cascadia Code',Consolas,monospace;font-size:11px;font-weight:700;}</style></head><body><div class='wrap'>");
+            sb.Append("<div class='masthead'><div style='display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;'><div><div class='muted' style='color:#ff4d1c;margin-bottom:6px;'>SYSDECK // HARDWARE AUDIT REPORT</div><h1>" + WebUtility.HtmlEncode(specs["model"].ToString()) + "</h1>");
+            sb.Append("<div class='muted'>HOST: " + WebUtility.HtmlEncode(Environment.MachineName) + " · " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "</div></div>");
+            sb.Append("<div style='text-align:right;'><div class='score'>" + audit["score"] + "/100</div><div class='muted' style='margin-top:4px;'>GRADE: " + audit["grade"] + "</div></div></div></div>");
             sb.Append("<div class='card'><h3>Hardware</h3><table>");
             sb.Append("<tr><th>RAM</th><td>" + WebUtility.HtmlEncode(specs["ramDetail"].ToString()) + "</td></tr>");
             sb.Append("<tr><th>CPU Cores</th><td>" + Environment.ProcessorCount + " logical cores</td></tr>");

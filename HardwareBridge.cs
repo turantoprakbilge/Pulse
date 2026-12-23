@@ -29,6 +29,38 @@ namespace PulseApp
         private static HardwareSnapshot _cached = new HardwareSnapshot();
         private static readonly Dictionary<string, Assembly> _loadedAsm = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
 
+        private sealed class MemberCache
+        {
+            public MethodInfo UpdateMethod;
+            public PropertyInfo NameProp;
+            public PropertyInfo HardwareTypeProp;
+            public PropertyInfo SensorsProp;
+            public PropertyInfo SubHardwareProp;
+            public PropertyInfo ValueProp;
+            public PropertyInfo SensorTypeProp;
+        }
+        private static readonly Dictionary<Type, MemberCache> _memberCache = new Dictionary<Type, MemberCache>();
+
+        private static MemberCache GetMembers(Type t)
+        {
+            MemberCache mc;
+            if (!_memberCache.TryGetValue(t, out mc))
+            {
+                mc = new MemberCache
+                {
+                    UpdateMethod = t.GetMethod("Update", Type.EmptyTypes),
+                    NameProp = t.GetProperty("Name"),
+                    HardwareTypeProp = t.GetProperty("HardwareType"),
+                    SensorsProp = t.GetProperty("Sensors"),
+                    SubHardwareProp = t.GetProperty("SubHardware"),
+                    ValueProp = t.GetProperty("Value"),
+                    SensorTypeProp = t.GetProperty("SensorType")
+                };
+                _memberCache[t] = mc;
+            }
+            return mc;
+        }
+
         internal class HardwareSnapshot
         {
             public bool Available;
@@ -69,14 +101,34 @@ namespace PulseApp
                 using (var s = self.GetManifestResourceStream(resName))
                 {
                     if (s == null) return null;
-                    using (var ms = new MemoryStream())
+                    byte[] data;
+                    if (s.CanSeek && s.Length >= 0 && s.Length <= int.MaxValue)
                     {
-                        s.CopyTo(ms);
-                        byte[] data = ms.ToArray();
-                        var asm = Assembly.Load(data);
-                        lock (_lock) { _loadedAsm[shortName] = asm; }
-                        return asm;
+                        int len = (int)s.Length;
+                        data = new byte[len];
+                        int offset = 0;
+                        while (offset < len)
+                        {
+                            int n = s.Read(data, offset, len - offset);
+                            if (n <= 0) break;
+                            offset += n;
+                        }
+                        if (offset != len)
+                        {
+                            Array.Resize(ref data, offset);
+                        }
                     }
+                    else
+                    {
+                        using (var ms = new MemoryStream())
+                        {
+                            s.CopyTo(ms);
+                            data = ms.ToArray();
+                        }
+                    }
+                    var asm = Assembly.Load(data);
+                    lock (_lock) { _loadedAsm[shortName] = asm; }
+                    return asm;
                 }
             }
             catch
@@ -119,11 +171,15 @@ namespace PulseApp
                     }
 
                     object comp = Activator.CreateInstance(_computerType);
+                    bool isAdmin = Controls.IsElevated();
                     SetBoolProp(_computerType, comp, "IsCpuEnabled", true);
                     SetBoolProp(_computerType, comp, "IsGpuEnabled", true);
                     SetBoolProp(_computerType, comp, "IsStorageEnabled", true);
-                    SetBoolProp(_computerType, comp, "IsMotherboardEnabled", true);
-                    SetBoolProp(_computerType, comp, "IsControllerEnabled", true);
+                    if (isAdmin)
+                    {
+                        SetBoolProp(_computerType, comp, "IsMotherboardEnabled", true);
+                        SetBoolProp(_computerType, comp, "IsControllerEnabled", true);
+                    }
 
                     MethodInfo methOpen = _computerType.GetMethod("Open", Type.EmptyTypes);
                     _methClose = _computerType.GetMethod("Close", Type.EmptyTypes);
@@ -199,26 +255,26 @@ namespace PulseApp
             try
             {
                 Type ht = hw.GetType();
-                var methUpdate = ht.GetMethod("Update", Type.EmptyTypes);
-                if (methUpdate != null) methUpdate.Invoke(hw, null);
+                MemberCache hm = GetMembers(ht);
+                if (hm.UpdateMethod != null) hm.UpdateMethod.Invoke(hw, null);
 
-                string hwName = (GetProp(ht, hw, "Name") ?? "").ToString().Trim();
-                string hwType = (GetProp(ht, hw, "HardwareType") ?? "").ToString();
+                string hwName = (hm.NameProp != null ? (hm.NameProp.GetValue(hw, null) ?? "") : "").ToString().Trim();
+                string hwType = (hm.HardwareTypeProp != null ? (hm.HardwareTypeProp.GetValue(hw, null) ?? "") : "").ToString();
 
-                var sensors = GetProp(ht, hw, "Sensors") as System.Collections.IEnumerable;
+                var sensors = (hm.SensorsProp != null ? hm.SensorsProp.GetValue(hw, null) : null) as System.Collections.IEnumerable;
                 if (sensors != null)
                 {
                     foreach (var s in sensors)
                     {
                         if (s == null) continue;
-                        Type st = s.GetType();
-                        object valObj = GetProp(st, s, "Value");
+                        MemberCache sm = GetMembers(s.GetType());
+                        object valObj = sm.ValueProp != null ? sm.ValueProp.GetValue(s, null) : null;
                         if (valObj == null) continue;
                         double val = Convert.ToDouble(valObj);
                         if (double.IsNaN(val) || double.IsInfinity(val)) continue;
 
-                        string sType = (GetProp(st, s, "SensorType") ?? "").ToString();
-                        string sName = (GetProp(st, s, "Name") ?? "").ToString().Trim();
+                        string sType = (sm.SensorTypeProp != null ? (sm.SensorTypeProp.GetValue(s, null) ?? "") : "").ToString();
+                        string sName = (sm.NameProp != null ? (sm.NameProp.GetValue(s, null) ?? "") : "").ToString().Trim();
 
                         if (sType == "Temperature")
                         {
@@ -274,7 +330,7 @@ namespace PulseApp
                     }
                 }
 
-                var subHw = GetProp(ht, hw, "SubHardware") as System.Collections.IEnumerable;
+                var subHw = (hm.SubHardwareProp != null ? hm.SubHardwareProp.GetValue(hw, null) : null) as System.Collections.IEnumerable;
                 if (subHw != null)
                 {
                     foreach (var sh in subHw)
@@ -282,12 +338,6 @@ namespace PulseApp
                 }
             }
             catch { }
-        }
-
-        private static object GetProp(Type t, object target, string name)
-        {
-            var p = t.GetProperty(name);
-            return p != null ? p.GetValue(target, null) : null;
         }
 
         public static void Shutdown()

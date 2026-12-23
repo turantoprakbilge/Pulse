@@ -174,14 +174,24 @@ namespace PulseApp
             catch { }
         }
 
-        private static void SaveHistory(bool force)
+        private static string PrepareHistorySaveJson(bool force)
         {
-            if (!force && (DateTime.UtcNow - _lastHistSaveUtc).TotalSeconds < 45) return;
+            if (!force && (DateTime.UtcNow - _lastHistSaveUtc).TotalSeconds < 45) return null;
             _lastHistSaveUtc = DateTime.UtcNow;
             try
             {
+                return _json.Serialize(_history);
+            }
+            catch { return null; }
+        }
+
+        private static void WriteHistoryJson(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            try
+            {
                 Directory.CreateDirectory(DataDir);
-                File.WriteAllText(HistoryPath, _json.Serialize(_history));
+                File.WriteAllText(HistoryPath, json);
             }
             catch { }
         }
@@ -235,6 +245,7 @@ namespace PulseApp
 
             string alertTitle = null;
             string alertMsg = null;
+            string pendingHistoryJson = null;
 
             lock (_lock)
             {
@@ -275,7 +286,7 @@ namespace PulseApp
                         b.samples++;
                         if (totalW > b.peakW) b.peakW = totalW;
                     }
-                    SaveHistory(false);
+                    pendingHistoryJson = PrepareHistorySaveJson(false);
                 }
 
                 if (sampledApps != null)
@@ -321,7 +332,7 @@ namespace PulseApp
                             if (_vampireAlerts && (now - _lastBalloonUtc).TotalMinutes >= 5)
                             {
                                 _lastBalloonUtc = now;
-                                alertTitle = "Pulse Energy Spike: " + totalW.ToString("0.0", CultureInfo.InvariantCulture) + " W";
+                                alertTitle = "SysDeck Energy Spike: " + totalW.ToString("0.0", CultureInfo.InvariantCulture) + " W";
                                 alertMsg = "Up from " + baseline.ToString("0.0", CultureInfo.InvariantCulture) + " W baseline. Top culprit: " + culprit + ".";
                             }
                         }
@@ -339,6 +350,11 @@ namespace PulseApp
                 _lastPowerOnline = powerOnline;
                 _lastBatteryPct = batteryPct;
                 _lastRemWh = remWh;
+            }
+
+            if (pendingHistoryJson != null)
+            {
+                WriteHistoryJson(pendingHistoryJson);
             }
 
             if (alertTitle != null)
@@ -402,7 +418,7 @@ namespace PulseApp
                     _guardSavedOverlay = savedOv;
                     _guardStatusText = "ACTIVE (Battery " + batteryPct + "% \u2192 Bri " + targetBri + "%" + (eco ? " + Eco" : "") + ")";
                 }
-                try { Program.NotifyTray("Pulse Battery Guard Active", "Battery hit " + batteryPct + "%. Applied brightness " + targetBri + "%" + (eco ? " & Efficiency mode." : "."), ToolTipIcon.Info); } catch { }
+                try { Program.NotifyTray("SysDeck Battery Guard Active", "Battery hit " + batteryPct + "%. Applied brightness " + targetBri + "%" + (eco ? " & Efficiency mode." : "."), ToolTipIcon.Info); } catch { }
                 return;
             }
 
@@ -422,7 +438,7 @@ namespace PulseApp
                 }
                 if (briRestore > 0) { try { Controls.SetBrightness(briRestore); } catch { } }
                 if (!string.IsNullOrEmpty(ovRestore)) { try { CpuControl.SetOverlayKey(ovRestore); } catch { } }
-                try { Program.NotifyTray("Pulse Battery Guard", "Restored your previous brightness & power mode.", ToolTipIcon.Info); } catch { }
+                try { Program.NotifyTray("SysDeck Battery Guard", "Restored your previous brightness & power mode.", ToolTipIcon.Info); } catch { }
             }
         }
 

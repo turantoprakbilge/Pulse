@@ -13,11 +13,13 @@ $src = @(
   (Join-Path $dir 'CpuControl.cs'),
   (Join-Path $dir 'PowerLab.cs'),
   (Join-Path $dir 'SpeedTest.cs'),
-  (Join-Path $dir 'DriverHub.cs')
+  (Join-Path $dir 'DriverHub.cs'),
+  (Join-Path $dir 'DriverResearch.cs'),
+  (Join-Path $dir 'AiAssistant.cs')
 )
-$out = Join-Path $dir 'Pulse.exe'
-$ico = Join-Path $dir 'pulse.ico'
-$png = Join-Path $dir 'pulse-256.png'
+$out = Join-Path $dir 'SysDeck.exe'
+$ico = Join-Path $dir 'sysdeck.ico'
+$png = Join-Path $dir 'sysdeck-256.png'
 $uiHtml = Join-Path $dir 'ui\index.html'
 $manifest = Join-Path $dir 'pulse.manifest'
 $libDir = Join-Path $dir 'lib'
@@ -45,7 +47,7 @@ if (Test-Path $libDir) {
 $speechDll = Get-ChildItem 'C:\Windows\Microsoft.NET\assembly\GAC_MSIL\System.Speech' -Recurse -Filter 'System.Speech.dll' | Select-Object -First 1 -ExpandProperty FullName
 if (!$speechDll) { throw 'System.Speech.dll not found in GAC' }
 
-& $csc /target:winexe /optimize+ /platform:anycpu /out:$out @extraArgs `
+& $csc /target:winexe /optimize+ /debug- /platform:anycpu /out:$out @extraArgs `
   /r:System.dll `
   /r:System.Core.dll `
   /r:System.Drawing.dll `

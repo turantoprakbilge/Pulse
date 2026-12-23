@@ -55,6 +55,7 @@ namespace PulseApp
         private static readonly Guid OVERLAY_PERFORMANCE = new Guid("ded574b5-45a0-4f42-8737-46345c09c238");
 
         private static readonly object _lock = new object();
+        private static readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private static readonly string BackupDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PulsePro");
         private static readonly string BackupPath = Path.Combine(BackupDir, "cpu-backup.json");
 
@@ -218,8 +219,7 @@ namespace PulseApp
                         { "ac", ReadProfile(scheme, true) },
                         { "dc", ReadProfile(scheme, false) }
                     };
-                    var ser = new JavaScriptSerializer();
-                    File.WriteAllText(BackupPath, ser.Serialize(snap));
+                    File.WriteAllText(BackupPath, _json.Serialize(snap));
                 }
                 catch { }
             }
@@ -451,8 +451,7 @@ namespace PulseApp
 
                 try
                 {
-                    var ser = new JavaScriptSerializer();
-                    var snap = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(BackupPath));
+                    var snap = _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(BackupPath));
                     RestoreSide(scheme, snap.ContainsKey("ac") ? snap["ac"] as Dictionary<string, object> : null, true);
                     RestoreSide(scheme, snap.ContainsKey("dc") ? snap["dc"] as Dictionary<string, object> : null, false);
                     ApplyActiveScheme(scheme);

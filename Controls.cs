@@ -135,7 +135,9 @@ namespace PulseApp
         private static List<Dictionary<string, object>> _lastPings = new List<Dictionary<string, object>>();
         private static DateTime _lastPingAt = DateTime.MinValue;
 
-        public static bool IsElevated()
+        private static readonly bool _isElevated = ComputeIsElevated();
+
+        private static bool ComputeIsElevated()
         {
             try
             {
@@ -145,6 +147,11 @@ namespace PulseApp
                 }
             }
             catch { return false; }
+        }
+
+        public static bool IsElevated()
+        {
+            return _isElevated;
         }
 
         public static Dictionary<string, object> RelaunchElevated()
@@ -157,7 +164,7 @@ namespace PulseApp
                     UseShellExecute = true
                 };
                 Process.Start(psi);
-                return new Dictionary<string, object> { { "ok", true }, { "message", "Relaunching Pulse as Administrator..." } };
+                return new Dictionary<string, object> { { "ok", true }, { "message", "Relaunching SysDeck as Administrator..." } };
             }
             catch (Exception ex)
             {
@@ -350,11 +357,15 @@ namespace PulseApp
             try
             {
                 using (var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
+                using (var col = searcher.Get())
                 {
-                    foreach (ManagementObject obj in searcher.Get())
+                    foreach (ManagementObject obj in col)
                     {
-                        int b = Convert.ToInt32(obj["CurrentBrightness"]);
-                        return new Dictionary<string, object> { { "available", true }, { "brightness", b } };
+                        using (obj)
+                        {
+                            int b = Convert.ToInt32(obj["CurrentBrightness"]);
+                            return new Dictionary<string, object> { { "available", true }, { "brightness", b } };
+                        }
                     }
                 }
             }
@@ -368,11 +379,15 @@ namespace PulseApp
             try
             {
                 using (var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT * FROM WmiMonitorBrightnessMethods"))
+                using (var col = searcher.Get())
                 {
-                    foreach (ManagementObject obj in searcher.Get())
+                    foreach (ManagementObject obj in col)
                     {
-                        obj.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)level });
-                        return new Dictionary<string, object> { { "ok", true }, { "brightness", level } };
+                        using (obj)
+                        {
+                            obj.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)level });
+                            return new Dictionary<string, object> { { "ok", true }, { "brightness", level } };
+                        }
                     }
                 }
                 return new Dictionary<string, object> { { "ok", false }, { "message", "External monitor brightness not exposed via WMI." } };
@@ -733,8 +748,14 @@ namespace PulseApp
                 };
                 using (var p = Process.Start(psi))
                 {
-                    string err = p.StandardError.ReadToEnd();
-                    p.WaitForExit(5000);
+                    var errSb = new StringBuilder();
+                    p.OutputDataReceived += (s, e) => { };
+                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) errSb.AppendLine(e.Data); };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    if (p.WaitForExit(5000)) p.WaitForExit();
+                    else { try { p.Kill(); } catch { } }
+                    string err = errSb.ToString();
                     return new Dictionary<string, object>
                     {
                         { "ok", p.ExitCode == 0 },
@@ -768,12 +789,16 @@ namespace PulseApp
                     try
                     {
                         using (var searcher = new ManagementObjectSearcher("SELECT CommandLine, ParentProcessId FROM Win32_Process WHERE ProcessId = " + pid))
+                        using (var col = searcher.Get())
                         {
-                            foreach (ManagementObject obj in searcher.Get())
+                            foreach (ManagementObject obj in col)
                             {
-                                cmdLine = obj["CommandLine"] != null ? obj["CommandLine"].ToString() : "";
-                                parentPid = obj["ParentProcessId"] != null ? Convert.ToInt32(obj["ParentProcessId"]) : 0;
-                                break;
+                                using (obj)
+                                {
+                                    cmdLine = obj["CommandLine"] != null ? obj["CommandLine"].ToString() : "";
+                                    parentPid = obj["ParentProcessId"] != null ? Convert.ToInt32(obj["ParentProcessId"]) : 0;
+                                    break;
+                                }
                             }
                         }
                     }

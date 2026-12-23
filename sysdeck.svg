@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="SysDeck Logo">
+  <defs>
+    <linearGradient id="sy-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="52%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <radialGradient id="sy-bg" cx="30%" cy="25%" r="85%">
+      <stop offset="0%" stop-color="#18222E" />
+      <stop offset="55%" stop-color="#0E1217" />
+      <stop offset="100%" stop-color="#090B0E" />
+    </radialGradient>
+    <radialGradient id="sy-glow-a" cx="28%" cy="32%" r="45%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="sy-glow-b" cx="74%" cy="68%" r="45%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sy-wave" x1="42" y1="128" x2="214" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="48%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#sy-rim)" />
+  <rect x="18" y="18" width="220" height="220" rx="45" fill="url(#sy-bg)" />
+  <rect x="18" y="18" width="220" height="220" rx="45" fill="url(#sy-glow-a)" />
+  <rect x="18" y="18" width="220" height="220" rx="45" fill="url(#sy-glow-b)" />
+  <!-- Crisp System Pulse Waveform (SignalDeck / SchnappDeck Twin) -->
+  <path
+    d="M 44 138 L 74 138 L 92 110 L 116 178 L 144 82 L 166 154 L 182 138 L 212 138"
+    stroke="url(#sy-wave)"
+    stroke-width="22"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Telemetry Ping Dot above primary peak -->
+  <circle cx="144" cy="52" r="14" fill="#F4F1EA" />
+</svg>

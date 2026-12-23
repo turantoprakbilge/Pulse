@@ -1,3 +1,9 @@
+# Build outputs & backups
+SysDeck.exe
+*.exe.orig
+*.exe.prev
+*.pdb
+
 # Temporary & OS files
 Thumbs.db
 Desktop.ini
@@ -5,3 +11,6 @@ Desktop.ini
 *.log
 *.tmp
 ~$*
+
+# Local extracted media
+wallpapers-extracted/

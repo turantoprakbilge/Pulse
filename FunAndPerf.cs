@@ -33,11 +33,15 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Name, AdapterRAM FROM Win32_VideoController"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        string name = (o["Name"] ?? "").ToString().Trim();
-                        if (!string.IsNullOrEmpty(name)) gpus.Add(name);
+                        using (o)
+                        {
+                            string name = (o["Name"] ?? "").ToString().Trim();
+                            if (!string.IsNullOrEmpty(name)) gpus.Add(name);
+                        }
                     }
                 }
             }
@@ -49,15 +53,19 @@ namespace PulseApp
                 var sticks = new List<string>();
                 double totalGb = 0;
                 using (var s = new ManagementObjectSearcher("SELECT Capacity, Speed, ConfiguredClockSpeed, Manufacturer FROM Win32_PhysicalMemory"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        ulong cap = o["Capacity"] != null ? Convert.ToUInt64(o["Capacity"]) : 0;
-                        double gb = Math.Round(cap / (1024.0 * 1024.0 * 1024.0), 0);
-                        totalGb += gb;
-                        object cfgSpd = o["ConfiguredClockSpeed"] ?? o["Speed"];
-                        string spd = cfgSpd != null && Convert.ToInt32(cfgSpd) > 0 ? cfgSpd.ToString() + " MT/s" : "";
-                        sticks.Add(gb + " GB" + (string.IsNullOrEmpty(spd) ? "" : " @ " + spd));
+                        using (o)
+                        {
+                            ulong cap = o["Capacity"] != null ? Convert.ToUInt64(o["Capacity"]) : 0;
+                            double gb = Math.Round(cap / (1024.0 * 1024.0 * 1024.0), 0);
+                            totalGb += gb;
+                            object cfgSpd = o["ConfiguredClockSpeed"] ?? o["Speed"];
+                            string spd = cfgSpd != null && Convert.ToInt32(cfgSpd) > 0 ? cfgSpd.ToString() + " MT/s" : "";
+                            sticks.Add(gb + " GB" + (string.IsNullOrEmpty(spd) ? "" : " @ " + spd));
+                        }
                     }
                 }
                 if (sticks.Count > 0)
@@ -72,11 +80,15 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Manufacturer, Product FROM Win32_BaseBoard"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        board = ((o["Manufacturer"] ?? "") + " " + (o["Product"] ?? "")).Trim();
-                        break;
+                        using (o)
+                        {
+                            board = ((o["Manufacturer"] ?? "") + " " + (o["Product"] ?? "")).Trim();
+                            break;
+                        }
                     }
                 }
             }
@@ -86,11 +98,15 @@ namespace PulseApp
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem"))
+                using (var col = s.Get())
                 {
-                    foreach (ManagementObject o in s.Get())
+                    foreach (ManagementObject o in col)
                     {
-                        model = ((o["Manufacturer"] ?? "") + " " + (o["Model"] ?? "")).Trim();
-                        break;
+                        using (o)
+                        {
+                            model = ((o["Manufacturer"] ?? "") + " " + (o["Model"] ?? "")).Trim();
+                            break;
+                        }
                     }
                 }
             }
