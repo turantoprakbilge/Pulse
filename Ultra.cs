@@ -184,7 +184,7 @@ namespace PulseApp
                 {
                     { "count", _history.Count },
                     { "max", MAX_HISTORY },
-                    { "samples", _history.Take(Math.Min(_history.Count, 120)).ToList() }
+                    { "samples", _history.Skip(Math.Max(0, _history.Count - 120)).ToList() }
                 };
             }
         }
@@ -699,7 +699,7 @@ namespace PulseApp
                             string line = raw.Trim();
                             if (line.StartsWith("---")) { tableStarted = true; continue; }
                             if (!tableStarted) continue;
-                            if (line.Contains("upgrades available") || line.StartsWith("The following")) break;
+                            if (line.Contains("upgrades available") || line.Contains("upgrade available") || line.StartsWith("The following")) break;
                             // Split by 2+ spaces for clean column extraction
                             var cols = System.Text.RegularExpressions.Regex.Split(line, @"\s{2,}");
                             if (cols.Length >= 4)

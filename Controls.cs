@@ -914,14 +914,24 @@ namespace PulseApp
             {
                 if (scope == "FOLDER")
                 {
-                    if (enable && keyName.EndsWith(".pulsedisabled", StringComparison.OrdinalIgnoreCase))
+                    string startupDir = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.Startup));
+                    if (!startupDir.EndsWith(Path.DirectorySeparatorChar.ToString())) startupDir += Path.DirectorySeparatorChar;
+                    string fullKey = string.IsNullOrEmpty(keyName) ? "" : Path.GetFullPath(keyName);
+                    if (string.IsNullOrEmpty(fullKey) || !fullKey.StartsWith(startupDir, StringComparison.OrdinalIgnoreCase))
+                        return new Dictionary<string, object> { { "ok", false }, { "message", "Invalid startup folder entry path." } };
+                    string parentDir = Path.GetDirectoryName(fullKey) ?? "";
+                    if (!parentDir.EndsWith(Path.DirectorySeparatorChar.ToString())) parentDir += Path.DirectorySeparatorChar;
+                    if (!string.Equals(parentDir, startupDir, StringComparison.OrdinalIgnoreCase))
+                        return new Dictionary<string, object> { { "ok", false }, { "message", "Startup folder entry must be directly inside the Startup folder." } };
+
+                    if (enable && fullKey.EndsWith(".pulsedisabled", StringComparison.OrdinalIgnoreCase))
                     {
-                        string orig = keyName.Substring(0, keyName.Length - ".pulsedisabled".Length);
-                        File.Move(keyName, orig);
+                        string orig = fullKey.Substring(0, fullKey.Length - ".pulsedisabled".Length);
+                        File.Move(fullKey, orig);
                     }
-                    else if (!enable && File.Exists(keyName))
+                    else if (!enable && File.Exists(fullKey))
                     {
-                        File.Move(keyName, keyName + ".pulsedisabled");
+                        File.Move(fullKey, fullKey + ".pulsedisabled");
                     }
                     return new Dictionary<string, object> { { "ok", true }, { "message", enable ? "Startup shortcut enabled." : "Startup shortcut disabled." } };
                 }

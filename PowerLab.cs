@@ -139,13 +139,13 @@ namespace PulseApp
                 if (!File.Exists(ConfigPath)) return;
                 var d = _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(ConfigPath));
                 if (d == null) return;
-                if (d.ContainsKey("ratePerKwh")) _ratePerKwh = Math.Max(0.0, Math.Min(10.0, Convert.ToDouble(d["ratePerKwh"])));
+                if (d.ContainsKey("ratePerKwh")) _ratePerKwh = Math.Max(0.0, Math.Min(10.0, Convert.ToDouble(d["ratePerKwh"], CultureInfo.InvariantCulture)));
                 if (d.ContainsKey("currency") && d["currency"] != null) _currency = d["currency"].ToString();
                 if (d.ContainsKey("vampireAlerts")) _vampireAlerts = Convert.ToBoolean(d["vampireAlerts"]);
-                if (d.ContainsKey("vampireThresholdW")) _vampireThresholdW = Math.Max(6.0, Math.Min(120.0, Convert.ToDouble(d["vampireThresholdW"])));
+                if (d.ContainsKey("vampireThresholdW")) _vampireThresholdW = Math.Max(6.0, Math.Min(120.0, Convert.ToDouble(d["vampireThresholdW"], CultureInfo.InvariantCulture)));
                 if (d.ContainsKey("autoGuardEnabled")) _autoGuardEnabled = Convert.ToBoolean(d["autoGuardEnabled"]);
-                if (d.ContainsKey("autoGuardThresholdPct")) _autoGuardThresholdPct = Math.Max(5, Math.Min(80, Convert.ToInt32(d["autoGuardThresholdPct"])));
-                if (d.ContainsKey("autoGuardBrightness")) _autoGuardBrightness = Math.Max(10, Math.Min(100, Convert.ToInt32(d["autoGuardBrightness"])));
+                if (d.ContainsKey("autoGuardThresholdPct")) _autoGuardThresholdPct = Math.Max(5, Math.Min(80, Convert.ToInt32(d["autoGuardThresholdPct"], CultureInfo.InvariantCulture)));
+                if (d.ContainsKey("autoGuardBrightness")) _autoGuardBrightness = Math.Max(10, Math.Min(100, Convert.ToInt32(d["autoGuardBrightness"], CultureInfo.InvariantCulture)));
                 if (d.ContainsKey("autoGuardEco")) _autoGuardEco = Convert.ToBoolean(d["autoGuardEco"]);
                 if (d.ContainsKey("oledModeHint")) _oledModeHint = Convert.ToBoolean(d["oledModeHint"]);
             }
@@ -169,7 +169,7 @@ namespace PulseApp
             {
                 if (!File.Exists(HistoryPath)) return;
                 var list = _json.Deserialize<List<DayBucket>>(File.ReadAllText(HistoryPath));
-                if (list != null) _history = list.OrderBy(x => x.date).Take(30).ToList();
+                if (list != null) _history = list.OrderByDescending(x => x.date).Take(30).OrderBy(x => x.date).ToList();
             }
             catch { }
         }

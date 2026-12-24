@@ -125,7 +125,7 @@ namespace PulseApp
             public string ExePath;
             public string StartedStr;
         }
-        private static readonly Dictionary<int, ProcMetaCacheEntry> _procMetaCache = new Dictionary<int, ProcMetaCacheEntry>();
+        private static Dictionary<int, ProcMetaCacheEntry> _procMetaCache = new Dictionary<int, ProcMetaCacheEntry>();
         private static readonly object _iconCacheLock = new object();
         private static readonly Dictionary<string, byte[]> _procIconCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 
@@ -824,7 +824,7 @@ namespace PulseApp
             {
                 var body = ReadBody(req);
                 string p = GetStr(body, "path", "");
-                if (string.IsNullOrEmpty(p) || (!File.Exists(p) && !Directory.Exists(p)))
+                if (string.IsNullOrEmpty(p) || p.IndexOf('"') >= 0 || p.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0 || (!File.Exists(p) && !Directory.Exists(p)))
                 {
                     SendJson(req, res, 400, new Dictionary<string, object> { { "ok", false }, { "message", "Path not found." } });
                     return;
@@ -1909,8 +1909,7 @@ namespace PulseApp
             lock (_metricsLock)
             {
                 _prevProcSamples = newSamples;
-                _procMetaCache.Clear();
-                foreach (var kv in newMetaCache) _procMetaCache[kv.Key] = kv.Value;
+                _procMetaCache = newMetaCache;
             }
 
             var workingList = list;

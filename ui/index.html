@@ -2623,7 +2623,8 @@
     </div>
     <div class="ai-model-bar">
       <span class="ai-model-label">Model</span>
-      <select class="ai-model-sel" id="aiModelSelect" onchange="setAiModel(this.value)" title="Select Gemini Helium (Medium) or API Backup">
+      <select class="ai-model-sel" id="aiModelSelect" onchange="setAiModel(this.value)" title="Select Gemini Helium (Low / Medium) or API Backup">
+        <option value="gemini-helium-low">Gemini Helium (Low)</option>
         <option value="gemini-helium-medium">Gemini Helium (Medium)</option>
         <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
       </select>
@@ -3655,7 +3656,7 @@ async function loadControlsState() {
       document.getElementById("briText").textContent = "N/A";
     }
     document.getElementById("powerPlansRow").innerHTML = (s.powerPlans || []).map(p =>
-      `<button class="btn btn-sm ${p.active ? 'btn-active' : ''}" onclick='setPowerPlan(${JSON.stringify(p.guid)})'>${esc(p.name)}</button>`
+      `<button class="btn btn-sm ${p.active ? 'btn-active' : ''}" onclick='setPowerPlan(${esc(JSON.stringify(p.guid))})'>${esc(p.name)}</button>`
     ).join("") || `<span style="font-size:12px;color:var(--text-muted);">No power plans exposed</span>`;
   } catch {}
 }
@@ -3764,13 +3765,13 @@ async function loadProcesses() {
       const badge = p.suspended ? ` <span class="pill amber">FROZEN</span>` : "";
       const memLabel = p.memMb >= 1024 ? `${(p.memMb / 1024).toFixed(2)} GB` : `${p.memMb.toFixed(1)} MB`;
       const col2Html = procGrouped
-        ? `<td class="num"><button class="btn btn-sm btn-ghost" style="padding:2px 7px;font-family:var(--mono);" title="Show all PIDs" onclick='event.stopPropagation();expandAppGroup(${JSON.stringify(p.name)})'>${p.count}</button></td>`
+        ? `<td class="num"><button class="btn btn-sm btn-ghost" style="padding:2px 7px;font-family:var(--mono);" title="Show all PIDs" onclick='event.stopPropagation();expandAppGroup(${esc(JSON.stringify(p.name))})'>${p.count}</button></td>`
         : `<td class="num" style="color:var(--text-muted);">${p.pid}</td>`;
       const killBtn = p.isProtected
         ? `<span class="pill muted">System</span>`
         : procGrouped && p.count > 1
-          ? `<button class="btn btn-sm" onclick='event.stopPropagation();expandAppGroup(${JSON.stringify(p.name)})'>PIDs</button>`
-          : `<button class="btn btn-sm btn-danger" onclick='event.stopPropagation();confirmKill(${p.pid},${JSON.stringify(p.name)})'>End</button>`;
+          ? `<button class="btn btn-sm" onclick='event.stopPropagation();expandAppGroup(${esc(JSON.stringify(p.name))})'>PIDs</button>`
+          : `<button class="btn btn-sm btn-danger" onclick='event.stopPropagation();confirmKill(${p.pid},${esc(JSON.stringify(p.name))})'>End</button>`;
       const iconPid = p.iconPid || p.pid;
       const iconUrl = `/api/process/icon?pid=${encodeURIComponent(iconPid)}&name=${encodeURIComponent(p.name || "")}&t=${encodeURIComponent(TOKEN)}`;
       return `<tr class="clickable" onclick="openProcDrawer(${p.pid})">
@@ -3806,12 +3807,12 @@ async function openProcDrawer(pid) {
     document.getElementById("drName").textContent = d.name;
     document.getElementById("drSub").textContent = `PID ${d.pid} · Parent ${d.parentPid}${d.suspended ? ' · FROZEN' : ''}`;
     document.getElementById("drActions").innerHTML = `
-      <button class="btn btn-sm btn-ai" onclick='askAgyProcess(${JSON.stringify(d.name)},${d.pid})'>ASK AGY</button>
+      <button class="btn btn-sm btn-ai" onclick='askAgyProcess(${esc(JSON.stringify(d.name))},${d.pid})'>ASK AGY</button>
       <button class="btn btn-sm ${d.suspended ? 'btn-green' : 'btn-amber'}" onclick="suspendProc(${d.pid},${!d.suspended})">${d.suspended ? 'Resume' : 'Freeze'}</button>
-      ${d.path ? `<button class="btn btn-sm" onclick='revealPath(${JSON.stringify(d.path)})'>Open Folder</button>` : ''}
-      ${d.path ? `<button class="btn btn-sm" onclick='navigator.clipboard.writeText(${JSON.stringify(d.path)});toast("Path copied!")'>Copy Path</button>` : ''}
-      <button class="btn btn-sm btn-danger" onclick='confirmKill(${d.pid},${JSON.stringify(d.name)})'>End Task</button>
-      <button class="btn btn-sm btn-danger" onclick='confirmKillTree(${d.pid},${JSON.stringify(d.name)})'>Kill Tree</button>
+      ${d.path ? `<button class="btn btn-sm" onclick='revealPath(${esc(JSON.stringify(d.path))})'>Open Folder</button>` : ''}
+      ${d.path ? `<button class="btn btn-sm" onclick='navigator.clipboard.writeText(${esc(JSON.stringify(d.path))});toast("Path copied!")'>Copy Path</button>` : ''}
+      <button class="btn btn-sm btn-danger" onclick='confirmKill(${d.pid},${esc(JSON.stringify(d.name))})'>End Task</button>
+      <button class="btn btn-sm btn-danger" onclick='confirmKillTree(${d.pid},${esc(JSON.stringify(d.name))})'>Kill Tree</button>
     `;
     const prios = ["Idle","BelowNormal","Normal","AboveNormal","High"];
     document.getElementById("drPriorityRow").innerHTML = prios.map(pr =>
@@ -3852,7 +3853,7 @@ async function loadDiskTargets() {
   try {
     const r = await api("/api/disk/targets");
     document.getElementById("diskTargetChips").innerHTML = (r.targets || []).map(t =>
-      `<button class="chip" onclick='document.getElementById("customScanPath").value=${JSON.stringify(t.path)};runDiskAction()'>${esc(t.label)}</button>`
+      `<button class="chip" onclick='document.getElementById("customScanPath").value=${esc(JSON.stringify(t.path))};runDiskAction()'>${esc(t.label)}</button>`
     ).join("");
     diskTargetsLoaded = true;
   } catch {}
@@ -3894,12 +3895,12 @@ function renderDiskResult(res) {
   document.getElementById("folderTreemap").innerHTML = res.folders.map((f, i) => {
     const grow = Math.max(8, Math.round(f.pct * 10));
     const bg = TM_COLORS[i % TM_COLORS.length];
-    return `<div class="tm-box" style="flex:${grow} 1 ${Math.max(105, f.pct*3)}px;background:${bg};" title="${esc(f.name)} — ${f.sizeText} (${f.pct}%)" onclick='revealPath(${JSON.stringify(f.path)})'>
+    return `<div class="tm-box" style="flex:${grow} 1 ${Math.max(105, f.pct*3)}px;background:${bg};" title="${esc(f.name)} — ${f.sizeText} (${f.pct}%)" onclick='revealPath(${esc(JSON.stringify(f.path))})'>
       <div class="tm-name">${esc(f.name)}</div><div class="tm-size">${f.sizeText} · ${f.pct}%</div>
     </div>`;
   }).join("");
   document.getElementById("bigFilesBody").innerHTML = res.files.map(f =>
-    `<tr><td><div class="proc-name" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(f.path)}">${esc(f.name)}</div><div class="proc-sub">${esc(f.category)} · ${f.modified}</div></td><td class="num">${f.sizeText}</td><td style="text-align:right;white-space:nowrap;"><button class="btn btn-sm btn-ghost" onclick='revealPath(${JSON.stringify(f.path)})'>Open</button><button class="btn btn-sm btn-danger" onclick='confirmRecycle(${JSON.stringify(f.path)},${JSON.stringify(f.name)},${JSON.stringify(f.sizeText)})'>Bin</button></td></tr>`
+    `<tr><td><div class="proc-name" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(f.path)}">${esc(f.name)}</div><div class="proc-sub">${esc(f.category)} · ${f.modified}</div></td><td class="num">${f.sizeText}</td><td style="text-align:right;white-space:nowrap;"><button class="btn btn-sm btn-ghost" onclick='revealPath(${esc(JSON.stringify(f.path))})'>Open</button><button class="btn btn-sm btn-danger" onclick='confirmRecycle(${esc(JSON.stringify(f.path))},${esc(JSON.stringify(f.name))},${esc(JSON.stringify(f.sizeText))})'>Bin</button></td></tr>`
   ).join("");
 }
 function renderDupResult(res) {
@@ -3910,7 +3911,7 @@ function renderDupResult(res) {
   document.getElementById("dupGroupsList").innerHTML = res.groups.map(g =>
     `<div class="dup-group">
       <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:12px;"><b>${g.files.length} identical copies × ${g.sizeText}</b><span class="pill amber">Wastes ${g.wasteText}</span></div>
-      ${g.files.map(fp => `<div class="dup-file"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(fp)}">${esc(fp)}</span><div style="display:flex;gap:5px;flex-shrink:0;"><button class="btn btn-sm btn-ghost" onclick='revealPath(${JSON.stringify(fp)})'>Open</button><button class="btn btn-sm btn-danger" onclick='confirmRecycle(${JSON.stringify(fp)},${JSON.stringify(fp.split("\\\\").pop())},${JSON.stringify(g.sizeText)})'>Bin</button></div></div>`).join("")}
+      ${g.files.map(fp => `<div class="dup-file"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(fp)}">${esc(fp)}</span><div style="display:flex;gap:5px;flex-shrink:0;"><button class="btn btn-sm btn-ghost" onclick='revealPath(${esc(JSON.stringify(fp))})'>Open</button><button class="btn btn-sm btn-danger" onclick='confirmRecycle(${esc(JSON.stringify(fp))},${esc(JSON.stringify(fp.split("\\\\").pop()))},${esc(JSON.stringify(g.sizeText))})'>Bin</button></div></div>`).join("")}
     </div>`
   ).join("") || `<div class="empty"><div class="empty-title">Zero duplicates found!</div><p>Scanned ${res.scannedFiles.toLocaleString()} files in ${(res.elapsedMs/1000).toFixed(1)}s.</p></div>`;
 }
@@ -3943,7 +3944,7 @@ function renderPorts() {
   const q = document.getElementById("portSearch").value.trim().toLowerCase();
   const rows = lastPorts.filter(c => (portStateFilter === "ALL" || c.state === portStateFilter) && (!q || String(c.port).includes(q) || c.process.toLowerCase().includes(q) || c.localAddr.toLowerCase().includes(q)));
   document.getElementById("portsBody").innerHTML = rows.map(c =>
-    `<tr><td>${c.state === "LISTENING" ? '<span class="pill green">LISTENING</span>' : '<span class="pill indigo">ESTABLISHED</span>'}</td><td class="num" style="color:var(--accent);font-weight:700;">:${c.port}</td><td style="font-family:var(--mono);font-size:11.5px;">${esc(c.localAddr)}</td><td style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);">${esc(c.remote)}</td><td class="proc-name">${esc(c.process)}</td><td class="num" style="color:var(--text-muted);">${c.pid}</td><td style="text-align:right;">${c.isProtected ? '<span class="pill muted">Sys</span>' : `<button class="btn btn-sm btn-danger" onclick='confirmKill(${c.pid},${JSON.stringify(c.process)})'>Kill</button>`}</td></tr>`
+    `<tr><td>${c.state === "LISTENING" ? '<span class="pill green">LISTENING</span>' : '<span class="pill indigo">ESTABLISHED</span>'}</td><td class="num" style="color:var(--accent);font-weight:700;">:${c.port}</td><td style="font-family:var(--mono);font-size:11.5px;">${esc(c.localAddr)}</td><td style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);">${esc(c.remote)}</td><td class="proc-name">${esc(c.process)}</td><td class="num" style="color:var(--text-muted);">${c.pid}</td><td style="text-align:right;">${c.isProtected ? '<span class="pill muted">Sys</span>' : `<button class="btn btn-sm btn-danger" onclick='confirmKill(${c.pid},${esc(JSON.stringify(c.process))})'>Kill</button>`}</td></tr>`
   ).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No matching connections</td></tr>`;
 }
 
@@ -3956,7 +3957,7 @@ function renderStartup() {
   const rows = startupItems.filter(i => !q || i.name.toLowerCase().includes(q) || i.command.toLowerCase().includes(q));
   document.getElementById("startupBody").innerHTML = rows.map(i =>
     `<tr>
-      <td><button class="switch ${i.enabled ? 'on' : ''}" onclick='toggleStartup(${JSON.stringify(i.scope)},${JSON.stringify(i.keyName)},${!i.enabled})' title="${i.enabled ? 'Disable' : 'Enable'}"></button></td>
+      <td><button class="switch ${i.enabled ? 'on' : ''}" onclick='toggleStartup(${esc(JSON.stringify(i.scope))},${esc(JSON.stringify(i.keyName))},${!i.enabled})' title="${i.enabled ? 'Disable' : 'Enable'}"></button></td>
       <td class="proc-name">${esc(i.name)}</td>
       <td><span class="pill ${i.scope==='HKLM'?'amber':'indigo'}">${esc(i.scopeLabel)}</span></td>
       <td style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);max-width:480px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(i.command)}">${esc(i.command)}</td>
@@ -3982,8 +3983,8 @@ async function loadServices() {
         <td style="color:var(--text-dim);font-size:12px;">${esc(s.startType)}</td>
         <td style="text-align:right;white-space:nowrap;">
           ${running
-            ? `<button class="btn btn-sm btn-amber" onclick='svcCtrl(${JSON.stringify(s.name)},"restart")'>Restart</button> ${s.canStop ? `<button class="btn btn-sm btn-danger" onclick='svcCtrl(${JSON.stringify(s.name)},"stop")'>Stop</button>` : ''}`
-            : `<button class="btn btn-sm btn-green" onclick='svcCtrl(${JSON.stringify(s.name)},"start")'>Start</button>`}
+            ? `<button class="btn btn-sm btn-amber" onclick='svcCtrl(${esc(JSON.stringify(s.name))},"restart")'>Restart</button> ${s.canStop ? `<button class="btn btn-sm btn-danger" onclick='svcCtrl(${esc(JSON.stringify(s.name))},"stop")'>Stop</button>` : ''}`
+            : `<button class="btn btn-sm btn-green" onclick='svcCtrl(${esc(JSON.stringify(s.name))},"start")'>Start</button>`}
         </td>
       </tr>`;
     }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px;">No matching services</td></tr>`;
@@ -4009,7 +4010,7 @@ function renderClips() {
   const q = document.getElementById("clipSearch").value.trim().toLowerCase();
   const sorted = lastClips.filter(c => !q || c.text.toLowerCase().includes(q)).slice().sort((a,b) => (b.pinned?1:0)-(a.pinned?1:0));
   document.getElementById("clipList").innerHTML = sorted.map(c =>
-    `<div class="clip-card ${c.pinned?'pinned':''}"><div class="clip-text">${esc(c.text)}</div><div class="clip-meta"><span>${c.pinned?'Pinned · ':''}${c.timestamp} · ${c.length} chars</span><div style="display:flex;gap:5px;"><button class="btn btn-sm btn-ghost" onclick='pinClip(${JSON.stringify(c.id)})'>${c.pinned?'Unpin':'Pin'}</button><button class="btn btn-sm btn-primary" onclick='copyClip(${JSON.stringify(c.id)})'>Copy</button><button class="btn btn-sm btn-danger" onclick='deleteClip(${JSON.stringify(c.id)})'>Del</button></div></div></div>`
+    `<div class="clip-card ${c.pinned?'pinned':''}"><div class="clip-text">${esc(c.text)}</div><div class="clip-meta"><span>${c.pinned?'Pinned · ':''}${c.timestamp} · ${c.length} chars</span><div style="display:flex;gap:5px;"><button class="btn btn-sm btn-ghost" onclick='pinClip(${esc(JSON.stringify(c.id))})'>${c.pinned?'Unpin':'Pin'}</button><button class="btn btn-sm btn-primary" onclick='copyClip(${esc(JSON.stringify(c.id))})'>Copy</button><button class="btn btn-sm btn-danger" onclick='deleteClip(${esc(JSON.stringify(c.id))})'>Del</button></div></div></div>`
   ).join("") || `<div class="empty card"><div class="empty-title">${clipPaused ? 'Capture is paused' : 'Clipboard Vault is empty'}</div><p>Copy any text anywhere on your PC and it appears here instantly.</p></div>`;
 }
 async function toggleClipPause() { const r = await api("/api/clipboard/pause", { method:"POST", body:{ paused: !clipPaused } }); toast(r.paused ? "Capture paused" : "Capture resumed"); loadClips(); }
@@ -4614,8 +4615,8 @@ async function loadDrawerSecurity(pid) {
     if (!s.ok) { pill.textContent = "Protected"; return; }
     pill.textContent = s.signed ? "SIGNED" : "UNSIGNED";
     pill.className = s.signed ? "pill green" : "pill amber";
-    const vtBtn = s.vtUrl ? `<a class="btn btn-sm" style="text-decoration:none;margin-top:4px;" href="${s.vtUrl}" target="_blank">VirusTotal</a>` : "";
-    const copyHash = s.sha256 ? `<button class="btn btn-sm" style="margin-top:4px;" onclick='navigator.clipboard.writeText(${JSON.stringify(s.sha256)});toast("SHA-256 copied!")'>Copy SHA-256</button>` : "";
+    const vtBtn = s.vtUrl ? `<a class="btn btn-sm" style="text-decoration:none;margin-top:4px;" href="${esc(s.vtUrl)}" target="_blank" rel="noopener noreferrer">VirusTotal</a>` : "";
+    const copyHash = s.sha256 ? `<button class="btn btn-sm" style="margin-top:4px;" onclick='navigator.clipboard.writeText(${esc(JSON.stringify(s.sha256))});toast("SHA-256 copied!")'>Copy SHA-256</button>` : "";
     document.getElementById("drSecurity").innerHTML = `
       <div class="kv-k">Publisher</div><div class="kv-v">${esc(s.signer)}</div>
       <div class="kv-k">SHA-256</div><div class="kv-v" style="font-size:10.5px;">${esc(s.sha256 || "Unavailable")}<div>${copyHash} ${vtBtn}</div></div>
@@ -4640,7 +4641,7 @@ async function checkFileLocks() {
       return;
     }
     document.getElementById("lockResults").innerHTML = r.lockers.map(l =>
-      `<div class="pb-row" style="align-items:center;justify-content:space-between;"><span><b style="color:var(--amber);">${esc(l.name)}</b> (PID ${l.pid}) ${l.service ? '· svc:' + esc(l.service) : ''}</span><button class="btn btn-sm btn-danger" onclick='confirmKill(${l.pid},${JSON.stringify(l.name)})'>End Lock</button></div>`
+      `<div class="pb-row" style="align-items:center;justify-content:space-between;"><span><b style="color:var(--amber);">${esc(l.name)}</b> (PID ${l.pid}) ${l.service ? '· svc:' + esc(l.service) : ''}</span><button class="btn btn-sm btn-danger" onclick='confirmKill(${l.pid},${esc(JSON.stringify(l.name))})'>End Lock</button></div>`
     ).join("");
   } catch (e) { toast(e.message, "err"); }
 }
@@ -4661,7 +4662,7 @@ async function scanWinget() {
         document.getElementById("btnWinget").disabled = false;
         document.getElementById("wingetBody").innerHTML = (s.items || []).map(u => {
           const cmd = `winget upgrade --id ${u.id}`;
-          return `<tr><td><div class="proc-name">${esc(u.name)}</div><div class="proc-sub" style="font-family:var(--mono);">${esc(u.id)}</div></td><td style="font-family:var(--mono);font-size:11.5px;">${esc(u.current)} → <span style="color:var(--emerald);">${esc(u.available)}</span></td><td style="text-align:right;"><button class="btn btn-sm" onclick='navigator.clipboard.writeText(${JSON.stringify(cmd)});toast("Upgrade command copied!")'>Copy</button></td></tr>`;
+          return `<tr><td><div class="proc-name">${esc(u.name)}</div><div class="proc-sub" style="font-family:var(--mono);">${esc(u.id)}</div></td><td style="font-family:var(--mono);font-size:11.5px;">${esc(u.current)} → <span style="color:var(--emerald);">${esc(u.available)}</span></td><td style="text-align:right;"><button class="btn btn-sm" onclick='navigator.clipboard.writeText(${esc(JSON.stringify(cmd))});toast("Upgrade command copied!")'>Copy</button></td></tr>`;
         }).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--emerald);padding:18px;">Everything looks up to date!</td></tr>`;
       }
     }, 900);
@@ -5629,7 +5630,7 @@ async function loadEnergyLab() {
     document.getElementById("topAppsTable").innerHTML = apps.length ? apps.map(a => {
       const pct = Math.max(0, Math.min(100, Number(a.sharePct || 0)));
       const badges = `${a.usesCam ? '<span class="pill rose" style="font-size:9px;padding:1px 5px;margin-left:5px;">CAM</span>' : ''}${a.usesMic ? '<span class="pill amber" style="font-size:9px;padding:1px 5px;margin-left:4px;">MIC</span>' : ''}`;
-      const act = a.protected ? `<span style="font-size:10px;color:var(--text-muted);">System</span>` : `<div style="display:flex;gap:4px;justify-content:flex-end;"><button class="btn btn-sm btn-ai" style="padding:3px 6px;" onclick='askAgyEnergyApp(${JSON.stringify(a.name)},${Number(a.watts || 0).toFixed(2)},${a.cpuPct || 0},${a.gpuPct || 0},${a.memMb || 0})'>AI</button><button class="btn btn-sm" onclick="throttlePowerApp(${a.pid}, '${esc(a.name)}')">Throttle</button></div>`;
+      const act = a.protected ? `<span style="font-size:10px;color:var(--text-muted);">System</span>` : `<div style="display:flex;gap:4px;justify-content:flex-end;"><button class="btn btn-sm btn-ai" style="padding:3px 6px;" onclick='askAgyEnergyApp(${esc(JSON.stringify(a.name))},${Number(a.watts || 0).toFixed(2)},${a.cpuPct || 0},${a.gpuPct || 0},${a.memMb || 0})'>AI</button><button class="btn btn-sm" onclick='throttlePowerApp(${a.pid},${esc(JSON.stringify(a.name))})'>Throttle</button></div>`;
       return `<div class="el-app-row" style="display:grid;grid-template-columns:1.4fr 110px 76px 76px 72px 78px 128px;gap:8px;align-items:center;padding:7px 10px;background:var(--bg);border:1px solid var(--rule-faint);">` +
         `<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--ink);">${esc(a.name)}${badges} <span style="font-weight:500;font-family:var(--mono);font-size:10px;color:var(--ink-muted);">(${a.procs})</span></div>` +
         `<div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:var(--accent);"></div></div>` +
@@ -5833,12 +5834,17 @@ let _aiLoading = false;
 let _aiError = null;
 let _aiAvailable = null;
 let _aiLastProcDetail = null;
-let _aiDefaultModel = "gemini-helium-medium";
+let _aiDefaultModel = "gemini-helium-low";
 let _aiModels = [
+  { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
   { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
   { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" }
 ];
-let _aiSelectedModel = localStorage.getItem("pulse_ai_model") === "gemini-api:gemini-4-helium-medium" ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium";
+let _aiSelectedModel = (() => {
+  const saved = localStorage.getItem("pulse_ai_model");
+  if (saved === "gemini-api:gemini-4-helium-medium" || saved === "gemini-helium-medium") return saved;
+  return "gemini-helium-low";
+})();
 let _aiModelsLoaded = false;
 let _aiCodeStore = [];
 let _aiStreamAbort = null;
@@ -6003,12 +6009,12 @@ async function cancelAiRequest() {
 }
 
 function aiModelLabel(id) {
-  const norm = id === "gemini-api:gemini-4-helium-medium" ? id : "gemini-helium-medium";
+  const norm = (id === "gemini-api:gemini-4-helium-medium" || id === "gemini-helium-medium") ? id : "gemini-helium-low";
   const found = _aiModels.find(m => m.id === norm);
   return found ? found.label : norm;
 }
 function setAiModel(val) {
-  _aiSelectedModel = val === "gemini-api:gemini-4-helium-medium" ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium";
+  _aiSelectedModel = (val === "gemini-api:gemini-4-helium-medium" || val === "gemini-helium-medium") ? val : "gemini-helium-low";
   localStorage.setItem("pulse_ai_model", _aiSelectedModel);
   toast(`AI model: ${aiModelLabel(_aiSelectedModel)}`);
   const bd = document.getElementById("aiBackdrop");
@@ -6022,7 +6028,7 @@ function populateAiModelSelect() {
     opts += `<option value="${esc(m.id)}">${esc(m.label)}</option>`;
   }
   sel.innerHTML = opts;
-  sel.value = _aiModels.some(m => m.id === _aiSelectedModel) ? _aiSelectedModel : "gemini-helium-medium";
+  sel.value = _aiModels.some(m => m.id === _aiSelectedModel) ? _aiSelectedModel : "gemini-helium-low";
 }
 async function loadAiModels() {
   if (_aiModelsLoaded) return;

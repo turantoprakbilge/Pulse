@@ -20,8 +20,6 @@ namespace PulseApp
         private static readonly object _jsonLock = new object();
         private static readonly UTF8Encoding _utf8NoBom = new UTF8Encoding(false);
         private static string _cachedAgyPath = null;
-        private static List<Dictionary<string, object>> _cachedModels = null;
-        private static DateTime _modelsCachedAt = DateTime.MinValue;
         private static readonly JavaScriptSerializer _json = new JavaScriptSerializer() { MaxJsonLength = 32 * 1024 * 1024 };
         private static DateTime _settingsLastWriteUtc = DateTime.MinValue;
         private static string _cachedDefaultModel = "CLI default";
@@ -29,8 +27,10 @@ namespace PulseApp
         private static HttpWebRequest _activeApiReq = null;
         private static volatile bool _chatCancelled = false;
 
-        private const string AgyModelId = "gemini-helium-medium";
-        private const string AgyModelLabel = "Gemini Helium (Medium)";
+        private const string AgyModelId = "gemini-helium-low";
+        private const string AgyModelLabel = "Gemini Helium (Low)";
+        private const string AgyMediumModelId = "gemini-helium-medium";
+        private const string AgyMediumModelLabel = "Gemini Helium (Medium)";
         private const string ApiModelId = "gemini-api:gemini-4-helium-medium";
         private const string ApiModelLabel = "Gemini Helium (Medium) \u00B7 API Backup";
         private const string ApiEndpointModel = "gemini-4-helium";
@@ -41,6 +41,8 @@ namespace PulseApp
             string s = (id ?? "").Trim();
             if (string.Equals(s, ApiModelId, StringComparison.OrdinalIgnoreCase))
                 return ApiModelId;
+            if (string.Equals(s, AgyMediumModelId, StringComparison.OrdinalIgnoreCase))
+                return AgyMediumModelId;
             return AgyModelId;
         }
 
@@ -65,6 +67,7 @@ namespace PulseApp
             return new List<Dictionary<string, object>>
             {
                 new Dictionary<string, object> { { "id", AgyModelId }, { "label", AgyModelLabel } },
+                new Dictionary<string, object> { { "id", AgyMediumModelId }, { "label", AgyMediumModelLabel } },
                 new Dictionary<string, object> { { "id", ApiModelId }, { "label", ApiModelLabel } }
             };
         }
@@ -639,6 +642,11 @@ namespace PulseApp
                     KillProcessTree(_activeChatProc);
                     _activeChatProc = null;
                 }
+                if (_activeApiReq != null)
+                {
+                    try { _activeApiReq.Abort(); } catch { }
+                    _activeApiReq = null;
+                }
             }
             lock (_workerLock)
             {
@@ -1209,7 +1217,7 @@ namespace PulseApp
             if (string.IsNullOrEmpty(agyPath))
                 return new Dictionary<string, object> { { "ok", HasGeminiApiKey() }, { "status", HasGeminiApiKey() ? "api-fallback" : "unavailable" }, { "message", "agy.exe not found." } };
 
-            string model = AgyModelId;
+            string model = normModel;
             bool webEnabled = GetBool(body, "webEnabled", true);
             string requestedConvId = GetStr(body, "conversationId", "").Trim();
             if (!IsSafeConversationId(requestedConvId)) requestedConvId = "";
@@ -1487,7 +1495,7 @@ namespace PulseApp
                 emit("status", new Dictionary<string, object> { { "phase", phase }, { "conversationId", conversationId } });
             }
 
-            string prompt = BuildPrompt(body, false, conversationId, false);
+            string prompt = BuildPrompt(body, true, conversationId, false);
             var userParts = new List<object> { new Dictionary<string, object> { { "text", prompt } } };
 
             object aObj;
@@ -1732,7 +1740,7 @@ namespace PulseApp
 
             try
             {
-                return RunWarmStreamTurn(body, token, AgyModelId, conversationId, webEnabled, 180, emit);
+                return RunWarmStreamTurn(body, token, chosenModel, conversationId, webEnabled, 180, emit);
             }
             catch (OperationCanceledException)
             {

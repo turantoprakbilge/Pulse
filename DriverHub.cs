@@ -2667,7 +2667,10 @@ namespace PulseApp
             string[] candidates = {
                 @"C:\Program Files\HONOR\PCManager\PCManager.exe",
                 @"C:\Program Files (x86)\HONOR\PCManager\PCManager.exe",
-                @"C:\Program Files\Huawei\PCManager\PCManager.exe"
+                @"C:\Program Files\Huawei\PCManager\PCManager.exe",
+                @"C:\Program Files\G-Helper\GHelper.exe",
+                @"C:\Program Files\ASUS\Armoury Crate Service\ArmouryCrate.exe",
+                @"C:\Program Files\Dell\Power Manager\DPMApp.exe"
             };
             foreach (var p in candidates)
             {
