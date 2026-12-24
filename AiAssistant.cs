@@ -26,7 +26,48 @@ namespace PulseApp
         private static DateTime _settingsLastWriteUtc = DateTime.MinValue;
         private static string _cachedDefaultModel = "CLI default";
         private static Process _activeChatProc = null;
+        private static HttpWebRequest _activeApiReq = null;
         private static volatile bool _chatCancelled = false;
+
+        private const string AgyModelId = "gemini-helium-medium";
+        private const string AgyModelLabel = "Gemini Helium (Medium)";
+        private const string ApiModelId = "gemini-api:gemini-4-helium-medium";
+        private const string ApiModelLabel = "Gemini Helium (Medium) \u00B7 API Backup";
+        private const string ApiEndpointModel = "gemini-4-helium";
+        private const string ApiThinkingLevel = "medium";
+
+        private static string NormalizeModel(string id)
+        {
+            string s = (id ?? "").Trim();
+            if (string.Equals(s, ApiModelId, StringComparison.OrdinalIgnoreCase))
+                return ApiModelId;
+            return AgyModelId;
+        }
+
+        private static string ResolveGeminiApiKey()
+        {
+            string k = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+            if (string.IsNullOrEmpty(k) || k.Trim().Length == 0)
+            {
+                try { k = Environment.GetEnvironmentVariable("GEMINI_API_KEY", EnvironmentVariableTarget.User); }
+                catch { k = null; }
+            }
+            return k == null ? "" : k.Trim();
+        }
+
+        private static bool HasGeminiApiKey()
+        {
+            return !string.IsNullOrEmpty(ResolveGeminiApiKey());
+        }
+
+        private static List<Dictionary<string, object>> GetAllowedModels()
+        {
+            return new List<Dictionary<string, object>>
+            {
+                new Dictionary<string, object> { { "id", AgyModelId }, { "label", AgyModelLabel } },
+                new Dictionary<string, object> { { "id", ApiModelId }, { "label", ApiModelLabel } }
+            };
+        }
 
         // Persistent warm stream-json worker state (raw Win32 pipes avoid .NET Framework UTF-8 BOM on stdin)
         private static RawChildProcess _workerProc = null;
@@ -568,6 +609,13 @@ namespace PulseApp
                     _activeChatProc = null;
                     cancelled = true;
                 }
+                if (_activeApiReq != null)
+                {
+                    _chatCancelled = true;
+                    try { _activeApiReq.Abort(); } catch { }
+                    _activeApiReq = null;
+                    cancelled = true;
+                }
             }
             lock (_workerLock)
             {
@@ -731,86 +779,13 @@ namespace PulseApp
         public static Dictionary<string, object> GetModels()
         {
             string agyPath = ResolveAgyPath();
-            string defaultModel = ReadDefaultModel();
-            if (string.IsNullOrEmpty(agyPath) || !File.Exists(agyPath))
-            {
-                return new Dictionary<string, object>
-                {
-                    { "ok", true },
-                    { "available", false },
-                    { "defaultModel", defaultModel },
-                    { "models", new List<Dictionary<string, object>>() }
-                };
-            }
-
-            lock (_pathLock)
-            {
-                if (_cachedModels != null && _cachedModels.Count > 0 && (DateTime.UtcNow - _modelsCachedAt).TotalMinutes < 5)
-                {
-                    return new Dictionary<string, object>
-                    {
-                        { "ok", true },
-                        { "available", true },
-                        { "defaultModel", defaultModel },
-                        { "models", _cachedModels }
-                    };
-                }
-            }
-
-            var list = new List<Dictionary<string, object>>();
-            try
-            {
-                var psi = new ProcessStartInfo(agyPath, "models")
-                {
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                    StandardErrorEncoding = Encoding.UTF8,
-                    CreateNoWindow = true
-                };
-                using (var proc = Process.Start(psi))
-                {
-                    if (proc != null)
-                    {
-                        var outSb = new StringBuilder();
-                        proc.OutputDataReceived += (s, e) => { if (e.Data != null) outSb.AppendLine(e.Data); };
-                        proc.ErrorDataReceived += (s, e) => { };
-                        proc.BeginOutputReadLine();
-                        proc.BeginErrorReadLine();
-                        if (proc.WaitForExit(15000)) proc.WaitForExit();
-                        else { try { proc.Kill(); } catch { } }
-                        string[] lines = outSb.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                        foreach (string raw in lines)
-                        {
-                            string line = raw.Trim();
-                            int tab = line.IndexOf('\t');
-                            if (tab <= 0) continue;
-                            string id = line.Substring(0, tab).Trim();
-                            string label = line.Substring(tab + 1).Trim();
-                            if (IsSafeModelId(id) && !string.IsNullOrEmpty(label))
-                                list.Add(new Dictionary<string, object> { { "id", id }, { "label", label } });
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            if (list.Count > 0)
-            {
-                lock (_pathLock)
-                {
-                    _cachedModels = list;
-                    _modelsCachedAt = DateTime.UtcNow;
-                }
-            }
-
+            bool available = (!string.IsNullOrEmpty(agyPath) && File.Exists(agyPath)) || HasGeminiApiKey();
             return new Dictionary<string, object>
             {
                 { "ok", true },
-                { "available", true },
-                { "defaultModel", defaultModel },
-                { "models", list }
+                { "available", available },
+                { "defaultModel", AgyModelId },
+                { "models", GetAllowedModels() }
             };
         }
 
@@ -904,14 +879,15 @@ namespace PulseApp
         public static Dictionary<string, object> GetStatus()
         {
             string p = ResolveAgyPath();
-            bool ok = !string.IsNullOrEmpty(p) && File.Exists(p);
+            bool agyOk = !string.IsNullOrEmpty(p) && File.Exists(p);
+            bool apiOk = HasGeminiApiKey();
             return new Dictionary<string, object>
             {
                 { "ok", true },
-                { "available", ok },
-                { "path", ok ? Path.GetFileName(p) : "" },
-                { "defaultModel", ReadDefaultModel() },
-                { "engine", "Local Antigravity (Full + Web)" }
+                { "available", agyOk || apiOk },
+                { "path", agyOk ? Path.GetFileName(p) : (apiOk ? "GEMINI_API_KEY" : "") },
+                { "defaultModel", AgyModelId },
+                { "engine", agyOk ? "Local Antigravity (Full + Web)" : (apiOk ? "Gemini API Backup (Helium Medium)" : "Unavailable") }
             };
         }
 
@@ -1225,14 +1201,15 @@ namespace PulseApp
 
         public static Dictionary<string, object> Warm(Dictionary<string, object> body)
         {
+            string normModel = NormalizeModel(GetStr(body, "model", ""));
+            if (normModel == ApiModelId)
+                return new Dictionary<string, object> { { "ok", true }, { "status", HasGeminiApiKey() ? "api" : "unavailable" } };
+
             string agyPath = ResolveAgyPath();
             if (string.IsNullOrEmpty(agyPath))
-                return new Dictionary<string, object> { { "ok", false }, { "message", "agy.exe not found." } };
+                return new Dictionary<string, object> { { "ok", HasGeminiApiKey() }, { "status", HasGeminiApiKey() ? "api-fallback" : "unavailable" }, { "message", "agy.exe not found." } };
 
-            string model = "";
-            string ms = GetStr(body, "model", "").Trim();
-            if (!string.IsNullOrEmpty(ms) && ms != "default" && IsSafeModelId(ms))
-                model = ms;
+            string model = AgyModelId;
             bool webEnabled = GetBool(body, "webEnabled", true);
             string requestedConvId = GetStr(body, "conversationId", "").Trim();
             if (!IsSafeConversationId(requestedConvId)) requestedConvId = "";
@@ -1482,6 +1459,295 @@ namespace PulseApp
             os.Flush();
         }
 
+        private static Dictionary<string, object> RunGeminiApiTurn(
+            Dictionary<string, object> body,
+            string token,
+            string conversationId,
+            bool webEnabled,
+            int timeoutSec,
+            bool isFallback,
+            string fallbackReason,
+            Action<string, object> emit)
+        {
+            string apiKey = ResolveGeminiApiKey();
+            if (string.IsNullOrEmpty(apiKey))
+                throw new InvalidOperationException("GEMINI_API_KEY environment variable is not set.");
+
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+
+            _chatCancelled = false;
+            var sw = Stopwatch.StartNew();
+            long firstTokenMs = -1;
+
+            if (emit != null)
+            {
+                string phase = isFallback
+                    ? "Falling back to Gemini API (Helium Medium)..."
+                    : "Calling Gemini API (Helium Medium)...";
+                emit("status", new Dictionary<string, object> { { "phase", phase }, { "conversationId", conversationId } });
+            }
+
+            string prompt = BuildPrompt(body, false, conversationId, false);
+            var userParts = new List<object> { new Dictionary<string, object> { { "text", prompt } } };
+
+            object aObj;
+            if (body != null && body.TryGetValue("attachments", out aObj) && aObj is System.Collections.IEnumerable && !(aObj is string))
+            {
+                foreach (object item in (System.Collections.IEnumerable)aObj)
+                {
+                    var d = item as Dictionary<string, object>;
+                    if (d == null) continue;
+                    string fn = GetStr(d, "filename", "");
+                    string abs = GetSafeMediaPath(fn);
+                    if (string.IsNullOrEmpty(abs) || !File.Exists(abs)) continue;
+                    try
+                    {
+                        var fi = new FileInfo(abs);
+                        string mt = GetStr(d, "mimeType", "").Split(';')[0].Trim().ToLowerInvariant();
+                        if ((mt.StartsWith("image/") || mt == "application/pdf" || mt.StartsWith("audio/")) && fi.Length <= 8L * 1024L * 1024L)
+                        {
+                            userParts.Add(new Dictionary<string, object>
+                            {
+                                { "inlineData", new Dictionary<string, object> { { "mimeType", mt }, { "data", Convert.ToBase64String(File.ReadAllBytes(abs)) } } }
+                            });
+                        }
+                        else if (fi.Length <= 128L * 1024L)
+                        {
+                            userParts.Add(new Dictionary<string, object> { { "text", "\n--- Attached file: " + GetStr(d, "name", fn) + " ---\n" + File.ReadAllText(abs, Encoding.UTF8) } });
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            string qRaw = GetStr(body, "question", "").Trim();
+            bool mapsMode = qRaw.StartsWith("/maps ", StringComparison.OrdinalIgnoreCase);
+            var toolsList = mapsMode
+                ? new List<object> { new Dictionary<string, object> { { "google_maps", new Dictionary<string, object>() } } }
+                : new List<object>
+                {
+                    new Dictionary<string, object> { { "google_search", new Dictionary<string, object>() } },
+                    new Dictionary<string, object> { { "url_context", new Dictionary<string, object>() } },
+                    new Dictionary<string, object> { { "code_execution", new Dictionary<string, object>() } }
+                };
+            string sysText = mapsMode
+                ? "You have Google Maps grounding enabled. Provide accurate real-world places, addresses, hours, and directions concisely in Markdown."
+                : "You are SysDeck Copilot with live Google Search, URL Context (can read linked URLs), and Python Code Execution enabled. Use Google Search for live facts, drivers, hardware prices, or news; URL Context for links; Python Code Execution for calculations. Answer concisely in clean Markdown and cite sources.";
+            var reqBody = new Dictionary<string, object>
+            {
+                { "contents", new List<object> { new Dictionary<string, object> { { "role", "user" }, { "parts", userParts } } } },
+                { "systemInstruction", new Dictionary<string, object> { { "parts", new List<object> { new Dictionary<string, object> { { "text", sysText } } } } } },
+                { "tools", toolsList },
+                { "generationConfig", new Dictionary<string, object> { { "thinkingConfig", new Dictionary<string, object> { { "thinkingLevel", ApiThinkingLevel } } } } }
+            };
+
+            byte[] payloadBytes = _utf8NoBom.GetBytes(SerializeJson(reqBody));
+            string url = "https://generativelanguage.googleapis.com/v1beta/models/" + ApiEndpointModel + ":streamGenerateContent?alt=sse";
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "POST";
+            req.ContentType = "application/json; charset=utf-8";
+            req.Headers["x-goog-api-key"] = apiKey;
+            req.Timeout = Math.Max(30, timeoutSec) * 1000;
+            req.ReadWriteTimeout = req.Timeout;
+            req.ContentLength = payloadBytes.Length;
+
+            lock (_procLock) { _activeApiReq = req; }
+            var textBuf = new StringBuilder();
+            var groundingSources = new List<Dictionary<string, object>>();
+            var seenGroundingUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string lastSearchQuery = "";
+            System.Threading.Timer timeoutTimer = null;
+            try
+            {
+                timeoutTimer = new System.Threading.Timer(_ => { try { req.Abort(); } catch { } }, null, req.Timeout, Timeout.Infinite);
+                using (var rs = req.GetRequestStream()) rs.Write(payloadBytes, 0, payloadBytes.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                using (var reader = new StreamReader(stream, _utf8NoBom))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        if (_chatCancelled) throw new OperationCanceledException("Request cancelled.");
+                        if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                        string json = line.Substring(5).Trim();
+                        if (string.IsNullOrEmpty(json) || json == "[DONE]") continue;
+                        var obj = ExtractJsonObject(json);
+                        if (obj == null) continue;
+                        object candsObj;
+                        if (!obj.TryGetValue("candidates", out candsObj)) continue;
+                        var cands = candsObj as System.Collections.ArrayList;
+                        if (cands == null || cands.Count == 0) continue;
+                        var cand = cands[0] as Dictionary<string, object>;
+                        object gmObj;
+                        if (cand != null && cand.TryGetValue("groundingMetadata", out gmObj) && gmObj is Dictionary<string, object>)
+                        {
+                            var gm = (Dictionary<string, object>)gmObj;
+                            object wsqObj;
+                            if (gm.TryGetValue("webSearchQueries", out wsqObj) && wsqObj is System.Collections.ArrayList)
+                            {
+                                var wsq = (System.Collections.ArrayList)wsqObj;
+                                if (wsq.Count > 0 && wsq[0] != null)
+                                {
+                                    string sq = wsq[0].ToString().Trim();
+                                    if (!string.IsNullOrEmpty(sq) && sq != lastSearchQuery)
+                                    {
+                                        lastSearchQuery = sq;
+                                        if (emit != null) emit("status", new Dictionary<string, object> { { "phase", "Searching Google: " + Truncate(sq, 40) }, { "conversationId", conversationId } });
+                                    }
+                                }
+                            }
+                            object gChunksObj;
+                            if (gm.TryGetValue("groundingChunks", out gChunksObj) && gChunksObj is System.Collections.ArrayList)
+                            {
+                                foreach (object gco in (System.Collections.ArrayList)gChunksObj)
+                                {
+                                    if (groundingSources.Count >= 12) break;
+                                    var gc = gco as Dictionary<string, object>;
+                                    if (gc == null) continue;
+                                    object srcObj = null;
+                                    if (!gc.TryGetValue("web", out srcObj)) gc.TryGetValue("maps", out srcObj);
+                                    var src = srcObj as Dictionary<string, object>;
+                                    if (src == null) continue;
+                                    string uri = GetStr(src, "uri", "").Trim();
+                                    string ttl = GetStr(src, "title", "").Trim();
+                                    if (!string.IsNullOrEmpty(uri) && uri.StartsWith("http", StringComparison.OrdinalIgnoreCase) && seenGroundingUrls.Add(uri))
+                                        groundingSources.Add(new Dictionary<string, object> { { "title", string.IsNullOrEmpty(ttl) ? uri : Truncate(ttl, 80) }, { "url", uri } });
+                                }
+                            }
+                        }
+                        object contentObj;
+                        if (cand == null || !cand.TryGetValue("content", out contentObj)) continue;
+                        var content = contentObj as Dictionary<string, object>;
+                        object partsObj;
+                        if (content == null || !content.TryGetValue("parts", out partsObj)) continue;
+                        var parts = partsObj as System.Collections.ArrayList;
+                        if (parts == null) continue;
+                        foreach (object po in parts)
+                        {
+                            var part = po as Dictionary<string, object>;
+                            if (part == null) continue;
+                            object thObj;
+                            if (part.TryGetValue("thought", out thObj) && thObj is bool && (bool)thObj) continue;
+                            string delta = GetStr(part, "text", "");
+                            if (string.IsNullOrEmpty(delta))
+                            {
+                                object ecObj;
+                                if (part.TryGetValue("executableCode", out ecObj) && ecObj is Dictionary<string, object>)
+                                {
+                                    string code = GetStr((Dictionary<string, object>)ecObj, "code", "").Trim();
+                                    if (!string.IsNullOrEmpty(code)) delta = "\n```python\n" + code + "\n```\n";
+                                }
+                                object erObj;
+                                if (string.IsNullOrEmpty(delta) && part.TryGetValue("codeExecutionResult", out erObj) && erObj is Dictionary<string, object>)
+                                {
+                                    string outStr = GetStr((Dictionary<string, object>)erObj, "output", "").Trim();
+                                    if (!string.IsNullOrEmpty(outStr)) delta = "\n```text\n# Output\n" + outStr + "\n```\n";
+                                }
+                            }
+                            if (!string.IsNullOrEmpty(delta))
+                            {
+                                if (firstTokenMs < 0) firstTokenMs = sw.ElapsedMilliseconds;
+                                textBuf.Append(delta);
+                                if (emit != null) emit("delta", new Dictionary<string, object> { { "text", delta } });
+                            }
+                        }
+                    }
+                }
+            }
+            catch (WebException wex)
+            {
+                if (_chatCancelled) throw new OperationCanceledException("Request cancelled.");
+                string msg = wex.Message;
+                try
+                {
+                    if (wex.Response != null)
+                    {
+                        using (var es = wex.Response.GetResponseStream())
+                        using (var er = new StreamReader(es, _utf8NoBom))
+                        {
+                            string raw = er.ReadToEnd();
+                            var eo = ExtractJsonObject(raw);
+                            object inner;
+                            if (eo != null && eo.TryGetValue("error", out inner) && inner is Dictionary<string, object>)
+                                msg = "Gemini API: " + GetStr((Dictionary<string, object>)inner, "message", raw);
+                            else if (!string.IsNullOrEmpty(raw))
+                                msg = raw;
+                        }
+                    }
+                }
+                catch { }
+                throw new InvalidOperationException(Truncate(msg, 400));
+            }
+            finally
+            {
+                if (timeoutTimer != null) timeoutTimer.Dispose();
+                lock (_procLock) { if (_activeApiReq == req) _activeApiReq = null; }
+            }
+
+            sw.Stop();
+            List<Dictionary<string, object>> images;
+            List<Dictionary<string, object>> sources;
+            string answer = HarvestMediaAndSources(textBuf.ToString().Trim(), token, out images, out sources).Trim();
+            foreach (var gs in groundingSources)
+            {
+                if (sources.Count >= 12) break;
+                string gUrl = GetStr(gs, "url", "");
+                bool exists = false;
+                foreach (var ex in sources) { if (string.Equals(GetStr(ex, "url", ""), gUrl, StringComparison.OrdinalIgnoreCase)) { exists = true; break; } }
+                if (!exists) sources.Add(gs);
+            }
+            if (string.IsNullOrWhiteSpace(answer))
+                throw new InvalidOperationException("Gemini API returned an empty response.");
+
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "answer", answer },
+                { "images", images },
+                { "sources", sources },
+                { "conversationId", conversationId },
+                { "webEnabled", true },
+                { "model", ApiModelId },
+                { "answeredAt", DateTime.UtcNow.ToString("o") },
+                { "durationMs", sw.ElapsedMilliseconds },
+                { "firstTokenMs", firstTokenMs >= 0 ? (object)firstTokenMs : null },
+                { "warm", true },
+                { "fallback", isFallback },
+                { "engine", isFallback ? "Gemini API (Helium Medium + Tools · fallback)" : "Gemini API (Helium Medium + Tools)" }
+            };
+        }
+
+        private static Dictionary<string, object> ExecuteAskWithFallback(
+            Dictionary<string, object> body,
+            string token,
+            string rawModel,
+            string conversationId,
+            bool webEnabled,
+            Action<string, object> emit)
+        {
+            string chosenModel = NormalizeModel(rawModel);
+            if (chosenModel == ApiModelId)
+                return RunGeminiApiTurn(body, token, conversationId, false, 180, false, "", emit);
+
+            try
+            {
+                return RunWarmStreamTurn(body, token, AgyModelId, conversationId, webEnabled, 180, emit);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (!_chatCancelled && HasGeminiApiKey())
+                {
+                    return RunGeminiApiTurn(body, token, conversationId, webEnabled, 180, true, ex.Message, emit);
+                }
+                throw;
+            }
+        }
+
         public static void AskStream(Dictionary<string, object> body, string token, HttpListenerResponse res)
         {
             res.StatusCode = 200;
@@ -1521,15 +1787,12 @@ namespace PulseApp
                         return;
                     }
 
-                    string model = "";
-                    string ms = GetStr(body, "model", "").Trim();
-                    if (!string.IsNullOrEmpty(ms) && ms != "default" && IsSafeModelId(ms))
-                        model = ms;
+                    string model = GetStr(body, "model", "").Trim();
                     string conversationId = GetStr(body, "conversationId", "").Trim();
                     if (!IsSafeConversationId(conversationId)) conversationId = "";
                     bool webEnabled = GetBool(body, "webEnabled", true);
 
-                    var result = RunWarmStreamTurn(body, token, model, conversationId, webEnabled, 180, emit);
+                    var result = ExecuteAskWithFallback(body, token, model, conversationId, webEnabled, emit);
                     emit("done", result);
                 }
                 catch (Exception ex)
@@ -1562,11 +1825,7 @@ namespace PulseApp
                 };
             }
 
-            string model = "";
-            string ms = GetStr(body, "model", "").Trim();
-            if (!string.IsNullOrEmpty(ms) && ms != "default" && IsSafeModelId(ms))
-                model = ms;
-
+            string model = GetStr(body, "model", "").Trim();
             string conversationId = GetStr(body, "conversationId", "").Trim();
             if (!IsSafeConversationId(conversationId)) conversationId = "";
             bool webEnabled = GetBool(body, "webEnabled", true);
@@ -1574,7 +1833,7 @@ namespace PulseApp
             var sw = Stopwatch.StartNew();
             try
             {
-                return RunWarmStreamTurn(body, token, model, conversationId, webEnabled, 180, null);
+                return ExecuteAskWithFallback(body, token, model, conversationId, webEnabled, null);
             }
             catch (Exception ex)
             {

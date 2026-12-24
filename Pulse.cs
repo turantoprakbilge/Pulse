@@ -15,6 +15,8 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.VisualBasic.FileIO;
 using Microsoft.Win32;
+using DeckIconSupport;
+using DeckWebViewSupport;
 
 namespace PulseApp
 {
@@ -95,6 +97,7 @@ namespace PulseApp
         private static volatile bool _running = true;
         public static bool IsRunning { get { return _running; } }
         private static NotifyIcon _trayIcon;
+        private static EventWaitHandle _wakeEvent;
         private static Thread _serverThread;
         private static Thread _clipThread;
         private static JavaScriptSerializer _json = new JavaScriptSerializer() { MaxJsonLength = 32 * 1024 * 1024 };
@@ -123,6 +126,8 @@ namespace PulseApp
             public string StartedStr;
         }
         private static readonly Dictionary<int, ProcMetaCacheEntry> _procMetaCache = new Dictionary<int, ProcMetaCacheEntry>();
+        private static readonly object _iconCacheLock = new object();
+        private static readonly Dictionary<string, byte[]> _procIconCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 
         // System metrics state
         private static readonly object _metricsLock = new object();
@@ -156,6 +161,7 @@ namespace PulseApp
         [STAThread]
         static void Main(string[] args)
         {
+            TaskbarIconHelper.SetProcessAppId("com.deck.sysdeck");
             string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PulsePro");
             string logFile = Path.Combine(logDir, "pulse.log");
             string sessionFile = Path.Combine(logDir, "session.txt");
@@ -178,24 +184,18 @@ namespace PulseApp
                 bool selfTest = args != null && args.Any(a => a == "--headless");
                 _headless = selfTest;
 
+                try { _wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\SysDeck_WakeEvent_v1"); } catch { }
                 if (!createdNew && !selfTest)
                 {
-                    try
+                    if (_wakeEvent != null)
                     {
-                        if (File.Exists(sessionFile))
+                        try
                         {
-                            var lines = File.ReadAllLines(sessionFile);
-                            int ep;
-                            if (lines.Length >= 2 && int.TryParse(lines[0], out ep))
-                            {
-                                _port = ep;
-                                _token = lines[1];
-                                LaunchAppWindow();
-                                return;
-                            }
+                            _wakeEvent.Set();
+                            return;
                         }
+                        catch { }
                     }
-                    catch { }
                     MessageBox.Show("SysDeck is already running. Check your system tray.", "SysDeck", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -243,6 +243,27 @@ namespace PulseApp
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+
+                string sysIco = Path.Combine(exeDir, "sysdeck.ico");
+                if (!File.Exists(sysIco)) sysIco = Path.Combine(exeDir, "pulse.ico");
+                DeckWebViewHost.Configure(new DeckHostOptions
+                {
+                    AppId = "com.deck.sysdeck",
+                    DisplayName = "SysDeck",
+                    WindowTitle = "SysDeck — Hardware Instrument Deck",
+                    DataSubFolder = "PulsePro",
+                    IconPath = sysIco,
+                    IconResourceName = "Pulse.pulse.ico",
+                    ExePath = Application.ExecutablePath,
+                    DefaultWidth = 1320,
+                    DefaultHeight = 840,
+                    MinWidth = 960,
+                    MinHeight = 620,
+                    AccentHex = "#38bdf8",
+                    HideOnClose = true,
+                    Log = msg => { try { File.AppendAllText(logFile, DateTime.Now.ToString("s") + " " + msg + Environment.NewLine); } catch { } }
+                });
+                StartWakeWatcher();
 
                 StartClipboardWatcher();
                 SetupTrayIcon();
@@ -295,13 +316,23 @@ namespace PulseApp
         {
             try
             {
+                int sz = TaskbarIconHelper.GetTrayIconSize();
                 string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
                 string icoPath = Path.Combine(exeDir, "sysdeck.ico");
                 if (!File.Exists(icoPath)) icoPath = Path.Combine(exeDir, "pulse.ico");
-                if (File.Exists(icoPath)) return new Icon(icoPath, 32, 32);
+                Icon fromFile = TaskbarIconHelper.LoadSizedIconFromFile(icoPath, sz);
+                if (fromFile != null) return fromFile;
                 using (var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.pulse.ico"))
                 {
-                    if (s != null) return new Icon(s, 32, 32);
+                    if (s != null)
+                    {
+                        using (var ms = new MemoryStream())
+                        {
+                            s.CopyTo(ms);
+                            Icon fromBytes = TaskbarIconHelper.LoadSizedIconFromBytes(ms.ToArray(), sz);
+                            if (fromBytes != null) return fromBytes;
+                        }
+                    }
                 }
                 Icon assoc = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
                 if (assoc != null) return assoc;
@@ -348,6 +379,11 @@ namespace PulseApp
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.Visible = true;
             _trayIcon.DoubleClick += (s, e) => LaunchAppWindow();
+            _trayIcon.Click += (s, e) =>
+            {
+                MouseEventArgs me = e as MouseEventArgs;
+                if (me != null && me.Button == MouseButtons.Left) LaunchAppWindow();
+            };
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -382,50 +418,42 @@ namespace PulseApp
                 {
                     string icoFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PulsePro\sysdeck.ico");
                     byte[] icoBytes = GetEmbeddedOrDiskIco();
-                    if (icoBytes != null)
-                    {
-                        bool needWrite = !File.Exists(icoFile);
-                        if (!needWrite)
-                        {
-                            try { needWrite = new FileInfo(icoFile).Length != icoBytes.Length; } catch { needWrite = true; }
-                        }
-                        if (needWrite) File.WriteAllBytes(icoFile, icoBytes);
-                    }
+                    TaskbarIconHelper.EnsureFileSynced(icoFile, icoBytes);
                     if (!File.Exists(icoFile)) return;
 
-                    _hIconBig = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
-                    _hIconSmall = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
-                    if (_hIconBig == IntPtr.Zero && _hIconSmall == IntPtr.Zero) return;
+                    string legacyPulseIco = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PulsePro\pulse.ico");
+                    TaskbarIconHelper.EnsureFileSynced(legacyPulseIco, icoBytes);
 
                     // Optional crisp HiDPI icon fix for Lively Wallpaper (WinUI 3 leaves ICON_BIG=0 and ICON_SMALL=16px at 192 DPI)
                     string auroraIco = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "aurora.ico");
-                    _hAuroraBig = File.Exists(auroraIco) ? LoadImage(IntPtr.Zero, auroraIco, IMAGE_ICON, 256, 256, LR_LOADFROMFILE) : IntPtr.Zero;
-                    _hAuroraSmall = File.Exists(auroraIco) ? LoadImage(IntPtr.Zero, auroraIco, IMAGE_ICON, 48, 48, LR_LOADFROMFILE) : IntPtr.Zero;
+                    _hAuroraBig = File.Exists(auroraIco) ? LoadImage(IntPtr.Zero, auroraIco, IMAGE_ICON, 64, 64, LR_LOADFROMFILE) : IntPtr.Zero;
+                    _hAuroraSmall = File.Exists(auroraIco) ? LoadImage(IntPtr.Zero, auroraIco, IMAGE_ICON, 32, 32, LR_LOADFROMFILE) : IntPtr.Zero;
 
+                    string exePath = Application.ExecutablePath;
+                    string[] sysPrefixes = new string[] { "SysDeck", "Pulse SUITE" };
                     var sb = new StringBuilder(128);
                     while (_running)
                     {
-                        IntPtr hBig = _hIconBig, hSmall = _hIconSmall, hABig = _hAuroraBig, hASmall = _hAuroraSmall;
-                        EnumWindows((hWnd, lParam) =>
+                        TaskbarIconHelper.ApplyToMatchingWindows(sysPrefixes, icoFile, "com.deck.sysdeck", "SysDeck", exePath);
+                        if (_hAuroraBig != IntPtr.Zero)
                         {
-                            sb.Clear();
-                            GetWindowText(hWnd, sb, sb.Capacity);
-                            string title = sb.ToString();
-                            if (title.StartsWith("SysDeck", StringComparison.OrdinalIgnoreCase)
-                                || title.StartsWith("Pulse SUITE", StringComparison.OrdinalIgnoreCase))
+                            IntPtr hABig = _hAuroraBig, hASmall = _hAuroraSmall;
+                            EnumWindows((hWnd, lParam) =>
                             {
-                                if (hBig != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hBig);
-                                if (hSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hSmall);
-                            }
-                            else if (hABig != IntPtr.Zero && title.Equals("Lively Wallpaper", StringComparison.OrdinalIgnoreCase))
-                            {
-                                SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hABig);
-                                if (hASmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hASmall);
-                            }
-                            return true;
-                        }, IntPtr.Zero);
-                        Thread.Sleep(3500);
+                                sb.Clear();
+                                GetWindowText(hWnd, sb, sb.Capacity);
+                                string title = sb.ToString();
+                                if (title.Equals("Lively Wallpaper", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hABig);
+                                    if (hASmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hASmall);
+                                }
+                                return true;
+                            }, IntPtr.Zero);
+                        }
+                        Thread.Sleep(1500);
                     }
+                    TaskbarIconHelper.DisposeAll();
                 }
                 catch { }
             });
@@ -440,6 +468,22 @@ namespace PulseApp
                 if (!File.Exists(icoPath)) icoPath = Path.Combine(exeDir, "pulse.ico");
                 if (File.Exists(icoPath)) return File.ReadAllBytes(icoPath);
                 using (var rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.pulse.ico"))
+                {
+                    if (rs != null) { using (var ms = new MemoryStream()) { rs.CopyTo(ms); return ms.ToArray(); } }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static byte[] GetEmbeddedSvg()
+        {
+            try
+            {
+                string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
+                string svgPath = Path.Combine(exeDir, "sysdeck.svg");
+                if (File.Exists(svgPath)) return File.ReadAllBytes(svgPath);
+                using (var rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Pulse.sysdeck.svg"))
                 {
                     if (rs != null) { using (var ms = new MemoryStream()) { rs.CopyTo(ms); return ms.ToArray(); } }
                 }
@@ -465,54 +509,34 @@ namespace PulseApp
             return null;
         }
 
+        private static void StartWakeWatcher()
+        {
+            if (_wakeEvent == null) return;
+            Thread t = new Thread(() =>
+            {
+                while (_running)
+                {
+                    try
+                    {
+                        if (_wakeEvent.WaitOne())
+                        {
+                            if (!_running) break;
+                            LaunchAppWindow();
+                        }
+                    }
+                    catch { Thread.Sleep(250); }
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
         private static void LaunchAppWindow()
         {
             string url = "http://127.0.0.1:" + _port + "/?t=" + _token;
-            string edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");
-            if (!File.Exists(edgePath))
-            {
-                edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe");
-            }
-            string chromePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe");
-            if (!File.Exists(chromePath))
-            {
-                chromePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe");
-            }
-
-            string bravePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"BraveSoftware\Brave-Browser\Application\brave.exe");
-            if (!File.Exists(bravePath))
-            {
-                bravePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"BraveSoftware\Brave-Browser\Application\brave.exe");
-            }
-
-            string appProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"PulsePro\WindowProfile");
-            try { Directory.CreateDirectory(appProfile); } catch { }
-
             try
             {
-                ApplyCrispTaskbarIconAsync();
-                if (File.Exists(edgePath))
-                {
-                    var psi = new ProcessStartInfo(edgePath, "--app=\"" + url + "\" --user-data-dir=\"" + appProfile + "\" --window-size=1280,820 --disable-extensions --no-first-run");
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                    return;
-                }
-                if (File.Exists(chromePath))
-                {
-                    var psi = new ProcessStartInfo(chromePath, "--app=\"" + url + "\" --user-data-dir=\"" + appProfile + "\" --window-size=1280,820 --no-first-run");
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                    return;
-                }
-                if (File.Exists(bravePath))
-                {
-                    var psi = new ProcessStartInfo(bravePath, "--app=\"" + url + "\" --user-data-dir=\"" + appProfile + "\" --window-size=1280,820 --no-first-run");
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                    return;
-                }
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                DeckWebViewHost.ShowUrl(url);
             }
             catch (Exception ex)
             {
@@ -523,6 +547,8 @@ namespace PulseApp
         private static void Shutdown()
         {
             _running = false;
+            try { if (_wakeEvent != null) _wakeEvent.Set(); } catch { }
+            DeckWebViewHost.DisposeHost();
             try
             {
                 if (_hIconBig != IntPtr.Zero) { DestroyIcon(_hIconBig); _hIconBig = IntPtr.Zero; }
@@ -659,16 +685,25 @@ namespace PulseApp
                         return;
                     }
                 }
-                if (path == "/favicon.png")
+                if (path == "/favicon.png" || path == "/icon-512.png" || path == "/icon-192.png" || path == "/icon-64.png" || path == "/icon-48.png" || path == "/favicon-32.png" || path == "/logo.svg")
                 {
-                    byte[] pngBytes = GetEmbeddedOrDiskPng();
-                    if (pngBytes != null)
+                    string exeDir2 = Path.GetDirectoryName(Application.ExecutablePath);
+                    string diskFile = null;
+                    string ctype = "image/png";
+                    if (path == "/icon-512.png") diskFile = Path.Combine(exeDir2, "sysdeck-512.png");
+                    else if (path == "/icon-192.png") diskFile = Path.Combine(exeDir2, "sysdeck-192.png");
+                    else if (path == "/icon-64.png") diskFile = Path.Combine(exeDir2, "sysdeck-64.png");
+                    else if (path == "/icon-48.png") diskFile = Path.Combine(exeDir2, "sysdeck-48.png");
+                    else if (path == "/favicon-32.png") diskFile = Path.Combine(exeDir2, "sysdeck-32.png");
+                    else if (path == "/logo.svg") { diskFile = Path.Combine(exeDir2, "sysdeck.svg"); ctype = "image/svg+xml"; }
+                    byte[] assetBytes = (diskFile != null && File.Exists(diskFile)) ? File.ReadAllBytes(diskFile) : (path == "/logo.svg" ? GetEmbeddedSvg() : GetEmbeddedOrDiskPng());
+                    if (assetBytes != null)
                     {
                         res.Headers["Cache-Control"] = "public, max-age=86400";
                         res.StatusCode = 200;
-                        res.ContentType = "image/png";
-                        res.ContentLength64 = pngBytes.Length;
-                        using (var os = res.OutputStream) os.Write(pngBytes, 0, pngBytes.Length);
+                        res.ContentType = ctype;
+                        res.ContentLength64 = assetBytes.Length;
+                        using (var os = res.OutputStream) os.Write(assetBytes, 0, assetBytes.Length);
                         return;
                     }
                 }
@@ -701,7 +736,7 @@ namespace PulseApp
                 if (path.StartsWith("/api/"))
                 {
                     string hToken = req.Headers["X-Pulse-Token"] ?? "";
-                    if (hToken != _token && path.StartsWith("/api/ai/media/") && req.HttpMethod == "GET")
+                    if (hToken != _token && (path.StartsWith("/api/ai/media/") || path == "/api/process/icon") && req.HttpMethod == "GET")
                     {
                         hToken = req.QueryString["t"] ?? "";
                     }
@@ -1201,7 +1236,11 @@ namespace PulseApp
                 if (body.TryGetValue("enabled", out ev) && ev is bool) en = (bool)ev;
                 double thr = 25.0;
                 object tv;
-                if (body.TryGetValue("thresholdPct", out tv) && tv != null) double.TryParse(tv.ToString(), out thr);
+                if (body.TryGetValue("thresholdPct", out tv) && tv != null)
+                {
+                    try { thr = Convert.ToDouble(tv, System.Globalization.CultureInfo.InvariantCulture); }
+                    catch { double.TryParse(tv.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out thr); }
+                }
                 SendJson(req, res, 200, Ultra.SetProBalance(en, thr));
                 return;
             }
@@ -1218,6 +1257,11 @@ namespace PulseApp
                 object mv;
                 if (body.TryGetValue("mask", out mv) && mv != null) long.TryParse(mv.ToString(), out mask);
                 SendJson(req, res, 200, Ultra.SetProcessAffinity(GetInt(body, "pid", -1), mask));
+                return;
+            }
+            if (path == "/api/process/icon" && req.HttpMethod == "GET")
+            {
+                TryServeProcessIcon(req, res);
                 return;
             }
             if (path == "/api/process/security" && req.HttpMethod == "GET")
@@ -1844,6 +1888,7 @@ namespace PulseApp
                     list.Add(new Dictionary<string, object>
                     {
                         { "pid", pid },
+                        { "iconPid", pid },
                         { "name", name },
                         { "count", 1 },
                         { "title", title },
@@ -1882,11 +1927,13 @@ namespace PulseApp
                         double sumSec = Math.Round(g.Sum(d => (double)d["cpuSec"]), 1);
                         int sumThreads = g.Sum(d => (int)d["threads"]);
                         string winTitle = g.Select(d => d["title"].ToString()).FirstOrDefault(t => !string.IsNullOrEmpty(t)) ?? "";
-                        string exe = g.Select(d => d["path"].ToString()).FirstOrDefault(x => !string.IsNullOrEmpty(x)) ?? "";
+                        var iconLead = g.FirstOrDefault(d => !string.IsNullOrEmpty(d["path"].ToString())) ?? lead;
+                        string exe = iconLead["path"].ToString();
                         string start = g.Select(d => d["started"].ToString()).Where(s => !string.IsNullOrEmpty(s)).OrderBy(s => s).FirstOrDefault() ?? "";
                         return new Dictionary<string, object>
                         {
                             { "pid", (int)lead["pid"] },
+                            { "iconPid", (int)iconLead["pid"] },
                             { "name", lead["name"].ToString() },
                             { "count", cnt },
                             { "title", string.IsNullOrEmpty(winTitle) ? (cnt == 1 ? (string.IsNullOrEmpty(exe) ? "Background process" : exe) : (cnt + " processes")) : winTitle },
@@ -1924,6 +1971,113 @@ namespace PulseApp
                 { "groupCount", workingList.Count },
                 { "items", top }
             };
+        }
+
+        private static void TryServeProcessIcon(HttpListenerRequest req, HttpListenerResponse res)
+        {
+            int pid = 0;
+            int.TryParse(req.QueryString["pid"] ?? "0", out pid);
+            string nameHint = (req.QueryString["name"] ?? "").Trim();
+            string exePath = "";
+
+            if (pid > 4)
+            {
+                lock (_metricsLock)
+                {
+                    ProcMetaCacheEntry cached;
+                    if (_procMetaCache.TryGetValue(pid, out cached) && cached != null && !string.IsNullOrEmpty(cached.ExePath))
+                    {
+                        exePath = cached.ExePath;
+                    }
+                }
+                if (string.IsNullOrEmpty(exePath) || string.IsNullOrEmpty(nameHint))
+                {
+                    try
+                    {
+                        using (var p = Process.GetProcessById(pid))
+                        {
+                            if (string.IsNullOrEmpty(nameHint)) nameHint = p.ProcessName;
+                            if (string.IsNullOrEmpty(exePath))
+                            {
+                                try { exePath = p.MainModule.FileName; } catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            byte[] pngBytes = null;
+            if (!string.IsNullOrEmpty(exePath))
+            {
+                bool foundInCache = false;
+                lock (_iconCacheLock)
+                {
+                    if (_procIconCache.TryGetValue(exePath, out pngBytes))
+                        foundInCache = true;
+                }
+                if (!foundInCache)
+                {
+                    try
+                    {
+                        if (File.Exists(exePath))
+                        {
+                            using (var ico = Icon.ExtractAssociatedIcon(exePath))
+                            {
+                                if (ico != null)
+                                {
+                                    using (var bmp = ico.ToBitmap())
+                                    using (var ms = new MemoryStream())
+                                    {
+                                        bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                                        pngBytes = ms.ToArray();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { pngBytes = null; }
+
+                    lock (_iconCacheLock)
+                    {
+                        if (_procIconCache.Count >= 256) _procIconCache.Clear();
+                        _procIconCache[exePath] = pngBytes ?? new byte[0];
+                    }
+                }
+            }
+
+            res.Headers["Cache-Control"] = "private, max-age=3600";
+            if (pngBytes != null && pngBytes.Length > 0)
+            {
+                res.StatusCode = 200;
+                res.ContentType = "image/png";
+                res.ContentLength64 = pngBytes.Length;
+                using (var os = res.OutputStream) os.Write(pngBytes, 0, pngBytes.Length);
+                return;
+            }
+
+            byte[] svgBytes = BuildProcessFallbackSvg(nameHint);
+            res.StatusCode = 200;
+            res.ContentType = "image/svg+xml; charset=utf-8";
+            res.ContentLength64 = svgBytes.Length;
+            using (var os = res.OutputStream) os.Write(svgBytes, 0, svgBytes.Length);
+        }
+
+        private static byte[] BuildProcessFallbackSvg(string rawName)
+        {
+            string name = string.IsNullOrWhiteSpace(rawName) ? "?" : rawName.Trim();
+            string clean = new string(name.Where(c => char.IsLetterOrDigit(c)).ToArray());
+            string mono = clean.Length >= 2 ? clean.Substring(0, 2).ToUpperInvariant() : (clean.Length == 1 ? clean.ToUpperInvariant() : "?");
+            string[] palette = { "#334155", "#3f3f46", "#1e3a5f", "#3b2f2f", "#1f3a37", "#4338ca", "#0f766e", "#9a3412" };
+            int hash = 0;
+            foreach (char ch in name.ToLowerInvariant()) hash = unchecked(hash * 31 + ch);
+            string bg = palette[Math.Abs(hash) % palette.Length];
+            string safeMono = System.Security.SecurityElement.Escape(mono);
+            string svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+                + "<rect width='32' height='32' rx='6' fill='" + bg + "'/>"
+                + "<text x='16' y='20.5' text-anchor='middle' font-family='Consolas,monospace' font-size='12' font-weight='700' fill='#f4f1ea'>"
+                + safeMono + "</text></svg>";
+            return Encoding.UTF8.GetBytes(svg);
         }
 
         private static Dictionary<string, object> KillProcess(int pid)

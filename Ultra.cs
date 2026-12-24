@@ -208,7 +208,10 @@ namespace PulseApp
         {
             lock (_pbLock)
             {
-                _pbThresholdPct = Math.Max(10, Math.Min(80, thresholdPct));
+                bool wasEnabled = _pbEnabled;
+                double newThr = Math.Max(10, Math.Min(80, thresholdPct));
+                bool thrChanged = Math.Abs(newThr - _pbThresholdPct) >= 0.1;
+                _pbThresholdPct = newThr;
                 _pbEnabled = enabled;
                 if (enabled)
                 {
@@ -216,7 +219,10 @@ namespace PulseApp
                     {
                         _pbTimer = new System.Threading.Timer(ProBalanceTick, null, 1500, 2500);
                     }
-                    AddPbLog("Guardian", 0, "ProBalance enabled (threshold " + _pbThresholdPct + "% CPU).");
+                    if (!wasEnabled)
+                        AddPbLog("Guardian", 0, "ProBalance enabled (threshold " + _pbThresholdPct + "% CPU).");
+                    else if (thrChanged)
+                        AddPbLog("Guardian", 0, "ProBalance threshold set to " + _pbThresholdPct + "% CPU.");
                 }
                 else
                 {
@@ -232,7 +238,10 @@ namespace PulseApp
                     }
                     _pbRestoredMap.Clear();
                     _pbStreak.Clear();
-                    AddPbLog("Guardian", 0, "ProBalance disabled & priorities restored.");
+                    if (wasEnabled)
+                        AddPbLog("Guardian", 0, "ProBalance disabled & priorities restored.");
+                    else if (thrChanged)
+                        AddPbLog("Guardian", 0, "Threshold updated to " + _pbThresholdPct + "% CPU (inactive).");
                 }
             }
             var st = GetProBalanceState();

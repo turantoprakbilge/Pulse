@@ -3,6 +3,8 @@ $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
 $src = @(
+  (Join-Path $dir 'TaskbarIconHelper.cs'),
+  (Join-Path $dir 'DeckWebViewHost.cs'),
   (Join-Path $dir 'Pulse.cs'),
   (Join-Path $dir 'Controls.cs'),
   (Join-Path $dir 'FunAndPerf.cs'),
@@ -20,11 +22,26 @@ $src = @(
 $out = Join-Path $dir 'SysDeck.exe'
 $ico = Join-Path $dir 'sysdeck.ico'
 $png = Join-Path $dir 'sysdeck-256.png'
+$svg = Join-Path $dir 'sysdeck.svg'
 $uiHtml = Join-Path $dir 'ui\index.html'
 $manifest = Join-Path $dir 'pulse.manifest'
 $libDir = Join-Path $dir 'lib'
+$wvDir = Join-Path $libDir 'webview2'
+$wvCore = Join-Path $wvDir 'Microsoft.Web.WebView2.Core.dll'
+$wvForms = Join-Path $wvDir 'Microsoft.Web.WebView2.WinForms.dll'
+$wvLoaderX64 = Join-Path $wvDir 'x64\WebView2Loader.dll'
+$wvLoaderX86 = Join-Path $wvDir 'x86\WebView2Loader.dll'
 
-$extraArgs = @()
+if (!(Test-Path $wvCore) -or !(Test-Path $wvForms) -or !(Test-Path $wvLoaderX64)) {
+  throw "WebView2 SDK files missing in $wvDir"
+}
+
+$extraArgs = @(
+  "/resource:$wvCore,DeckWV2.Microsoft.Web.WebView2.Core.dll",
+  "/resource:$wvForms,DeckWV2.Microsoft.Web.WebView2.WinForms.dll",
+  "/resource:$wvLoaderX64,DeckWV2.x64.WebView2Loader.dll",
+  "/resource:$wvLoaderX86,DeckWV2.x86.WebView2Loader.dll"
+)
 if (Test-Path $manifest) {
   $extraArgs += "/win32manifest:$manifest"
 }
@@ -34,6 +51,9 @@ if (Test-Path $ico) {
 }
 if (Test-Path $png) {
   $extraArgs += "/resource:$png,Pulse.pulse-256.png"
+}
+if (Test-Path $svg) {
+  $extraArgs += "/resource:$svg,Pulse.sysdeck.svg"
 }
 if (Test-Path $uiHtml) {
   $extraArgs += "/resource:$uiHtml,Pulse.index.html"
@@ -57,6 +77,8 @@ if (!$speechDll) { throw 'System.Speech.dll not found in GAC' }
   /r:System.Management.dll `
   /r:System.Xml.dll `
   "/r:$speechDll" `
+  "/r:$wvCore" `
+  "/r:$wvForms" `
   /r:Microsoft.VisualBasic.dll `
   /r:Microsoft.CSharp.dll `
   $src

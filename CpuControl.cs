@@ -422,19 +422,47 @@ namespace PulseApp
                 ov = "performance"; label = "Max Speed";
             }
 
-            WriteIndex(scheme, PROCTHROTTLEMIN, ac, minS);
-            WriteIndex(scheme, PROCTHROTTLEMAX, ac, maxS);
-            WriteIndex(scheme, PERFEPP, ac, epp);
-            WriteIndex(scheme, PERFBOOSTMODE, ac, boost);
-            WriteIndex(scheme, CPMINCORES, ac, cores);
-            WriteIndex(scheme, SYSCOOLPOL, ac, cool);
+            // Apply overlay BEFORE writing processor indices because Windows 11
+            // asynchronously overwrites PERFEPP when changing overlay schemes.
+            bool overlayOk = true;
+            if (ac == onAc)
+            {
+                string prevOv = GetCurrentOverlayKey();
+                overlayOk = SetOverlayKey(ov);
+                if (overlayOk && !string.Equals(prevOv, ov, StringComparison.OrdinalIgnoreCase))
+                    System.Threading.Thread.Sleep(350);
+            }
+
+            int okCount = 0;
+            if (WriteIndex(scheme, PROCTHROTTLEMIN, ac, minS)) okCount++;
+            if (WriteIndex(scheme, PROCTHROTTLEMAX, ac, maxS)) okCount++;
+            if (WriteIndex(scheme, PERFEPP, ac, epp)) okCount++;
+            if (WriteIndex(scheme, PERFBOOSTMODE, ac, boost)) okCount++;
+            if (WriteIndex(scheme, CPMINCORES, ac, cores)) okCount++;
+            if (WriteIndex(scheme, SYSCOOLPOL, ac, cool)) okCount++;
             ApplyActiveScheme(scheme);
 
-            // Overlay applies to the active power source line
-            if (ac == onAc) SetOverlayKey(ov);
+            // Guard against late async overlay write clobbering PERFEPP
+            if (ReadIndex(scheme, PERFEPP, ac) != (int)epp)
+            {
+                WriteIndex(scheme, PERFEPP, ac, epp);
+                ApplyActiveScheme(scheme);
+            }
 
             var st = GetState();
-            st["message"] = string.Format("Applied {0} CPU profile to {1}.", label, ac ? "Plugged-in" : "Battery");
+            if (okCount == 0 && (!overlayOk || ac != onAc))
+            {
+                st["ok"] = false;
+                st["message"] = "Windows refused to apply " + label + " settings on this device.";
+            }
+            else if (okCount < 6)
+            {
+                st["message"] = string.Format("Applied {0} CPU profile to {1} ({2}/6 settings accepted).", label, ac ? "Plugged-in" : "Battery", okCount);
+            }
+            else
+            {
+                st["message"] = string.Format("Applied {0} CPU profile to {1}.", label, ac ? "Plugged-in" : "Battery");
+            }
             return st;
         }
 
@@ -452,14 +480,20 @@ namespace PulseApp
                 try
                 {
                     var snap = _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(BackupPath));
-                    RestoreSide(scheme, snap.ContainsKey("ac") ? snap["ac"] as Dictionary<string, object> : null, true);
-                    RestoreSide(scheme, snap.ContainsKey("dc") ? snap["dc"] as Dictionary<string, object> : null, false);
-                    ApplyActiveScheme(scheme);
-
+                    // Restore overlay first and let Windows finish applying it before restoring PERFEPP.
                     bool onAc = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
                     var side = snap.ContainsKey(onAc ? "ac" : "dc") ? snap[onAc ? "ac" : "dc"] as Dictionary<string, object> : null;
                     if (side != null && side.ContainsKey("overlay") && side["overlay"] != null)
-                        SetOverlayKey(side["overlay"].ToString());
+                    {
+                        string prevOv = GetCurrentOverlayKey();
+                        string targetOv = side["overlay"].ToString();
+                        if (SetOverlayKey(targetOv) && !string.Equals(prevOv, targetOv, StringComparison.OrdinalIgnoreCase))
+                            System.Threading.Thread.Sleep(350);
+                    }
+
+                    RestoreSide(scheme, snap.ContainsKey("ac") ? snap["ac"] as Dictionary<string, object> : null, true);
+                    RestoreSide(scheme, snap.ContainsKey("dc") ? snap["dc"] as Dictionary<string, object> : null, false);
+                    ApplyActiveScheme(scheme);
                 }
                 catch (Exception ex)
                 {

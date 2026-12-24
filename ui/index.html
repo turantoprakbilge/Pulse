@@ -4,8 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>SysDeck — Hardware Instrument Deck</title>
-<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png" />
-<link rel="icon" type="image/x-icon" href="/favicon.ico" />
+<link rel="icon" type="image/x-icon" href="/favicon.ico?v=2" />
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png?v=2" />
+<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2" />
+<link rel="icon" type="image/png" sizes="64x64" href="/icon-64.png?v=2" />
+<link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png?v=2" />
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2" />
+<link rel="icon" type="image/svg+xml" href="/logo.svg?v=2" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,500&family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -715,8 +721,15 @@
   tbody tr:hover { background: var(--surface-hover); }
   tbody tr.clickable { cursor: pointer; }
   .num { text-align: right; font-family: var(--mono); font-size: 11.5px; }
+  .proc-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .proc-icon-wrap { width: 26px; height: 26px; border-radius: 5px; flex-shrink: 0; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--rule-soft); overflow: hidden; }
+  .proc-icon { width: 20px; height: 20px; object-fit: contain; display: block; }
+  .proc-meta { min-width: 0; flex: 1; }
   .proc-name { font-weight: 700; color: var(--ink); }
   .proc-sub { font-family: var(--mono); font-size: 9.5px; color: var(--ink-muted); max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .dr-head-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .dr-icon-wrap { width: 38px; height: 38px; border-radius: 7px; flex-shrink: 0; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--rule); overflow: hidden; }
+  .dr-icon-wrap img { width: 28px; height: 28px; object-fit: contain; display: block; }
   .inline-bar { display: inline-block; width: 52px; height: 5px; background: var(--track-bg); vertical-align: middle; margin-left: 7px; overflow: hidden; }
   .inline-bar > span { display: block; height: 100%; }
 
@@ -1003,6 +1016,7 @@
   .ai-md td code { font-size: 9.5px; }
   .ai-md tbody tr:last-child td { border-bottom: none; }
   .ai-phase { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10px; color: var(--emerald); padding: 2px 0; }
+  .ai-stream-plain { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.2px; line-height: 1.5; color: var(--ink-secondary); }
   .ai-stream-cursor::after { content: "▍"; color: #ff4d1c; margin-left: 2px; animation: ledBlink 0.9s steps(2, start) infinite; }
   .ai-sources { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--rule-soft); }
   .ai-src-pill { border: 1px solid var(--rule-soft); padding: 2px 6px; font-family: var(--mono); font-size: 9px; color: var(--ink-muted); text-decoration: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1110,7 +1124,33 @@
     .brand { justify-content: center; }
     .brand-text, .nav-label, .nav-idx, .nav-key, .nav-badge, .nav-group-label, .host-pill, .cmd-trigger span, .theme-row, .nav-search-wrap { display: none; }
     .nav-btn, .cmd-trigger { justify-content: center; }
+    #powerFlowWrap,
+    #simGridWrap,
+    .st-grid-wrap { grid-template-columns: 1fr !important; }
+    .content { padding: 12px 12px 36px; }
+    .topbar { padding: 6px 12px; }
+    .page-title { font-size: 18px; }
   }
+  @media (max-width: 640px) {
+    .app { grid-template-columns: 50px 1fr; }
+    .sidebar { padding: 8px 6px; }
+    .st-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .ai-drawer, .drawer { width: 100vw; max-width: 100vw; }
+    .content { padding: 10px 10px 32px; }
+    .topbar { min-height: 44px; padding: 5px 10px; gap: 6px; }
+    .page-title { font-size: 16px; }
+    .page-sub { display: none; }
+  }
+  @media (max-width: 480px) {
+    .grid-4 { grid-template-columns: 1fr; }
+    .kernel-strip { grid-template-columns: 1fr; }
+  }
+  @media (max-height: 520px) {
+    .signal-ticker { display: none; }
+    .topbar { min-height: 42px; padding: 4px 12px; }
+  }
+  #topAppsTable { overflow-x: auto; max-width: 100%; }
+  .el-app-row { min-width: 580px; }
 </style>
 </head>
 <body>
@@ -1445,7 +1485,11 @@
               </div>
             </div>
             <div id="pwrStackedBar" style="display:flex;height:10px;overflow:hidden;background:var(--track-bg);gap:1px;border:1px solid var(--rule-soft);"></div>
-            <div id="pwrComponentsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px;"></div>
+            <div id="pwrComponentsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:9px;"></div>
+            <div id="pwrSubWrap" style="display:none;border-top:1px dashed var(--rule-soft);padding-top:9px;">
+              <div style="font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:7px;" id="pwrSubTitle">CPU Package Sub-Rails (included in PKG — not double-counted)</div>
+              <div id="pwrSubGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;"></div>
+            </div>
             <div style="font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);" id="pwrBdNote">Sampling power telemetry...</div>
             <div id="srumPanel" style="display:none;border-top:1px solid var(--rule-soft);padding-top:10px;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -1540,7 +1584,7 @@
                 <span class="led-dot"></span>
                 <span class="card-title">Interactive Live Power Flow // Schematic</span>
                 <span class="pill muted" id="elModePill">WAITING</span>
-                <span class="pill muted" id="elTotalPill">— W</span>
+                <span class="pill" id="elTotalPill" style="color:#f4f1ea;border-color:rgba(244,241,234,0.28);background:rgba(255,255,255,0.06);">— W</span>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button class="btn btn-sm" id="elBtnEnableEmi" style="display:none;" onclick="relaunchAdminForEmi()">Enable EMI (Admin)</button>
@@ -1689,7 +1733,7 @@
           <div class="grid-3">
             <button class="mode-card" id="modeNormal" onclick="setPerfMode('normal')">
               <div class="mode-card-title"><span>Balanced / Normal</span><span class="pill muted">Default</span></div>
-              <div class="mode-card-desc">Restores your original Windows power mode & plan, turns Keep-Awake off.</div>
+              <div class="mode-card-desc">Sets Balanced power mode, restores brightness &amp; plan, turns Keep-Awake off.</div>
             </button>
             <button class="mode-card" id="modeTurbo" onclick="setPerfMode('turbo')">
               <div class="mode-card-title"><span>Turbo / Gaming Mode</span><span class="pill rose">BOOST</span></div>
@@ -1732,22 +1776,22 @@
             <div class="grid-2" style="gap:10px;">
               <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Min CPU State</span><b id="cpuMinVal" style="color:var(--accent);">—</b></div>
-                <input type="range" id="cpuMinSlider" min="0" max="100" step="5" value="5" style="width:100%;" oninput="document.getElementById('cpuMinVal').textContent=this.value+'%'" onchange="setCpuSetting('minState', this.value)" />
+                <input type="range" id="cpuMinSlider" min="0" max="100" step="1" value="5" style="width:100%;" oninput="document.getElementById('cpuMinVal').textContent=this.value+'%'" onchange="setCpuSetting('minState', this.value)" />
                 <div style="font-size:10.5px;color:var(--text-muted);">Lower = cooler idle &amp; longer battery.</div>
               </div>
               <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Max CPU State Cap</span><b id="cpuMaxVal" style="color:var(--accent);">—</b></div>
-                <input type="range" id="cpuMaxSlider" min="10" max="100" step="5" value="100" style="width:100%;" oninput="document.getElementById('cpuMaxVal').textContent=this.value+'%'" onchange="setCpuSetting('maxState', this.value)" />
+                <input type="range" id="cpuMaxSlider" min="10" max="100" step="1" value="100" style="width:100%;" oninput="document.getElementById('cpuMaxVal').textContent=this.value+'%'" onchange="setCpuSetting('maxState', this.value)" />
                 <div style="font-size:10.5px;color:var(--text-muted);">Cap below 100% to cut heat, fan noise &amp; drain.</div>
               </div>
               <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Energy Perf Preference (EPP)</span><b id="cpuEppVal" style="color:var(--accent);">—</b></div>
-                <input type="range" id="cpuEppSlider" min="0" max="100" step="2" value="42" style="width:100%;" oninput="document.getElementById('cpuEppVal').textContent=this.value+'%'" onchange="setCpuSetting('epp', this.value)" />
+                <input type="range" id="cpuEppSlider" min="0" max="100" step="1" value="42" style="width:100%;" oninput="document.getElementById('cpuEppVal').textContent=this.value+'%'" onchange="setCpuSetting('epp', this.value)" />
                 <div style="font-size:10.5px;color:var(--text-muted);">0% = max speed · 100% = max battery efficiency.</div>
               </div>
               <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Active Unparked Cores Min</span><b id="cpuCoresVal" style="color:var(--accent);">—</b></div>
-                <input type="range" id="cpuCoresSlider" min="0" max="100" step="5" value="25" style="width:100%;" oninput="document.getElementById('cpuCoresVal').textContent=this.value+'%'" onchange="setCpuSetting('minCores', this.value)" />
+                <input type="range" id="cpuCoresSlider" min="0" max="100" step="1" value="25" style="width:100%;" oninput="document.getElementById('cpuCoresVal').textContent=this.value+'%'" onchange="setCpuSetting('minCores', this.value)" />
                 <div style="font-size:10.5px;color:var(--text-muted);">Higher = snappier bursts; lower = saves idle power.</div>
               </div>
               <div class="drive-item" style="display:flex;flex-direction:column;gap:6px;">
@@ -1815,10 +1859,10 @@
               <span style="font-family:var(--mono);font-size:10px;color:#ff4d1c;" id="benchStatus">Ready — runs directly on your CPU, RAM &amp; SSD</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-              <button class="btn btn-primary" id="btnBenchAll" onclick="runBench('all')">Run Full Benchmark</button>
-              <button class="btn btn-sm" onclick="runBench('cpu')">CPU Only</button>
-              <button class="btn btn-sm" onclick="runBench('ram')">RAM Speed</button>
-              <button class="btn btn-sm" onclick="runBench('disk')">Disk 64MB R/W</button>
+              <button class="btn btn-primary bench-btn" id="btnBenchAll" onclick="runBench('all')">Run Full Benchmark</button>
+              <button class="btn btn-sm bench-btn" id="btnBenchCpu" onclick="runBench('cpu')">CPU Only</button>
+              <button class="btn btn-sm bench-btn" id="btnBenchRam" onclick="runBench('ram')">RAM Speed</button>
+              <button class="btn btn-sm bench-btn" id="btnBenchDisk" onclick="runBench('disk')">Disk 64MB R/W</button>
             </div>
             <div class="grid-4">
               <div class="hw-well"><div class="gauge-k">CPU Single-Core</div><div class="bench-num" id="bSingle">—</div><div class="action-tile-meta" style="color:#9e988c;" id="bSingleSub">pts · PB: —</div></div>
@@ -2041,7 +2085,7 @@
               <button class="btn btn-sm btn-primary" id="btnStStart" onclick="startSpeedTest()">Start Speed Test</button>
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:center;">
+          <div class="st-grid-wrap" style="display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:center;">
             <div class="hw-well" style="display:flex;flex-direction:column;align-items:center;padding:10px 12px;">
               <svg viewBox="0 0 240 148" style="width:100%;max-width:240px;display:block;">
                 <path d="M 24 128 A 96 96 0 0 1 216 128" fill="none" stroke="rgba(244,241,234,0.12)" stroke-width="14" stroke-dasharray="5 3" stroke-linecap="butt"/>
@@ -2053,7 +2097,7 @@
               <div class="bar-track" style="width:100%;height:5px;margin-top:4px;"><div class="bar-fill" id="stProgressBar" style="width:0%;background:#ff4d1c;"></div></div>
             </div>
             <div class="stack" style="gap:10px;">
-              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;">
+              <div class="st-kpi-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;">
                 <div class="energy-kpi"><div class="energy-kpi-k">Ping</div><div class="energy-kpi-v" id="stPing" style="font-size:18px;color:#10b981;">—</div><div class="energy-kpi-s">median ms</div></div>
                 <div class="energy-kpi"><div class="energy-kpi-k">Jitter</div><div class="energy-kpi-v" id="stJitter" style="font-size:18px;color:#f59e0b;">—</div><div class="energy-kpi-s">avg diff ms</div></div>
                 <div class="energy-kpi"><div class="energy-kpi-k">Download</div><div class="energy-kpi-v" id="stDown" style="font-size:18px;color:#ff4d1c;">—</div><div class="energy-kpi-s" id="stDownMeta">4 streams Mbps</div></div>
@@ -2361,9 +2405,12 @@
 <div class="drawer-backdrop" id="drawerBackdrop" onclick="if(event.target.id==='drawerBackdrop')closeDrawer()">
   <div class="drawer">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:11px;border-bottom:3px double var(--rule);">
-      <div>
-        <h2 style="font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:-0.02em;" id="drName">Process</h2>
-        <div style="font-size:10.5px;color:var(--ink-muted);font-family:var(--mono);" id="drSub">PID —</div>
+      <div class="dr-head-left">
+        <div class="dr-icon-wrap"><img id="drIcon" src="" alt="" style="display:none;" /></div>
+        <div style="min-width:0;">
+          <h2 style="font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:-0.02em;" id="drName">Process</h2>
+          <div style="font-size:10.5px;color:var(--ink-muted);font-family:var(--mono);" id="drSub">PID —</div>
+        </div>
       </div>
       <button class="btn btn-sm" onclick="closeDrawer()">✕</button>
     </div>
@@ -2443,8 +2490,9 @@
     </div>
     <div class="ai-model-bar">
       <span class="ai-model-label">Model</span>
-      <select class="ai-model-sel" id="aiModelSelect" onchange="setAiModel(this.value)" title="Select local agy.exe model">
-        <option value="">Default (Orchestrator)</option>
+      <select class="ai-model-sel" id="aiModelSelect" onchange="setAiModel(this.value)" title="Select Gemini Helium (Medium) or API Backup">
+        <option value="gemini-helium-medium">Gemini Helium (Medium)</option>
+        <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
       </select>
     </div>
     <div class="ai-body" id="aiBody"></div>
@@ -2523,10 +2571,30 @@ const tempHist = new Array(HIST_LEN).fill(0);
 const CAT_COLORS = { Video:"#dc2626", Images:"#2563eb", Audio:"#7c3aed", Archives:"#d97706", Installers:"#ff4d1c", Documents:"#059669", Code:"#0f766e", Other:"#656056" };
 const TM_COLORS = ["#c2410c","#1d4ed8","#047857","#b45309","#991b1b","#374151","#0f766e","#6d28d9","#854d0e","#1e3a5f","#3f6212","#831843"];
 function railColor(key, fallback, forDark = false) {
-  const light = { cpu:"#ff4d1c", gpu:"#2563eb", npu:"#7c3aed", display:"#d97706", disk:"#059669", net:"#0f766e", ram:"#4f46e5", system:"#57534e", audio:"#b45309", camera:"#dc2626", other:"#6e685d" };
-  const dark  = { cpu:"#ff5722", gpu:"#60a5fa", npu:"#a78bfa", display:"#f59e0b", disk:"#10b981", net:"#2dd4bf", ram:"#818cf8", system:"#a8a29e", audio:"#fbbf24", camera:"#ff4d1c", other:"#8e897e" };
+  const light = { cpu:"#ff4d1c", gpu:"#2563eb", uncore:"#0f766e", npu:"#7c3aed", display:"#d97706", disk:"#059669", net:"#0f766e", ram:"#4f46e5", system:"#57534e", audio:"#b45309", camera:"#dc2626", other:"#6e685d" };
+  const dark  = { cpu:"#ff5722", gpu:"#60a5fa", uncore:"#2dd4bf", npu:"#a78bfa", display:"#f59e0b", disk:"#10b981", net:"#2dd4bf", ram:"#818cf8", system:"#a8a29e", audio:"#fbbf24", camera:"#ff4d1c", other:"#8e897e" };
   const k = String(key || "").toLowerCase();
   return (forDark ? dark[k] : light[k]) || fallback || (forDark ? "#a39e93" : "#656056");
+}
+function effectiveWatts(sn) {
+  if (!sn) return { w: 0, label: "—", cls: "pill muted", isBat: false, isEst: false };
+  if (sn.hasPower && sn.discharging && Number(sn.dischargeW || 0) > 0.05) {
+    return { w: Number(sn.dischargeW), label: "DISCHARGING", cls: "pill amber", isBat: true, isEst: false };
+  }
+  if (sn.hasPower && sn.charging && Number(sn.chargeW || 0) > 0.05) {
+    return { w: Number(sn.chargeW), label: "CHARGING", cls: "pill green", isBat: true, isEst: false };
+  }
+  if (Number(sn.systemWatts || 0) > 0.05) {
+    const lbl = sn.powerModeLabel || (sn.systemWattsMeasured ? "AC · EMI" : "AC · EMI+EST");
+    return { w: Number(sn.systemWatts), label: lbl, cls: sn.systemWattsMeasured ? "pill green" : "pill amber", isBat: false, isEst: !sn.systemWattsMeasured };
+  }
+  if (Number(sn.sysPowerMeterW || 0) > 0.05) {
+    return { w: Number(sn.sysPowerMeterW), label: "POWER METER", cls: "pill green", isBat: false, isEst: false };
+  }
+  if (sn.hasPower) {
+    return { w: Number(sn.watts || 0), label: (sn.powerState || "PLUGGED IN").toUpperCase(), cls: "pill muted", isBat: true, isEst: false };
+  }
+  return { w: 0, label: "NO BATTERY", cls: "pill muted", isBat: false, isEst: false };
 }
 const TAB_META = {
   overview: ["Command Deck", "Live telemetry // hardware controls"],
@@ -2863,16 +2931,26 @@ function drawAreaChart(id, series, maxVal, opts = {}) {
   }
   ctx.restore();
   series.forEach(s => {
+    const smax = s.maxVal != null ? s.maxVal : maxVal;
     const step = w / Math.max(1, s.data.length - 1);
     ctx.beginPath();
     s.data.forEach((v, i) => {
-      const x = i * step, y = 6 + (h - 10) * (1 - Math.min(1, v / maxVal));
+      const x = i * step, y = (opts.padTop || 6) + (h - (opts.padTop || 6) - 4) * (1 - Math.min(1, Math.max(0, v) / Math.max(0.001, smax)));
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.strokeStyle = s.color; ctx.lineWidth = 1.9; ctx.lineJoin = "miter"; ctx.stroke();
     ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
     ctx.fillStyle = s.alpha; ctx.fill();
   });
+  if (opts.labels && opts.labels.length) {
+    ctx.font = "700 9.5px JetBrains Mono, Cascadia Code, monospace";
+    ctx.textBaseline = "top";
+    opts.labels.forEach(lb => {
+      ctx.fillStyle = lb.color;
+      ctx.textAlign = lb.align || "left";
+      ctx.fillText(lb.text, lb.x, lb.y);
+    });
+  }
 }
 
 function hexToRgba(hex, a) {
@@ -2897,23 +2975,36 @@ function drawCharts() {
     { data: upHist, color: am, alpha: hexToRgba(am, isCarbon ? 0.12 : 0.09) },
     { data: downHist, color: em, alpha: hexToRgba(em, isCarbon ? 0.16 : 0.11) }
   ], maxN);
-  const maxWT = Math.max(100, ...tempHist, ...wattHist.map(w => w * 2)) * 1.1;
+  const maxTemp = Math.max(95, ...tempHist) * 1.1;
+  const maxWatt = Math.max(30, ...wattHist) * 1.25;
+  const lastT = tempHist.length ? tempHist[tempHist.length - 1] : 0;
+  const lastW = wattHist.length ? wattHist[wattHist.length - 1] : 0;
+  const wtCanvas = $id("wattTempChart");
+  const wtW = wtCanvas && wtCanvas.parentElement ? wtCanvas.parentElement.clientWidth : 320;
   drawAreaChart("wattTempChart", [
-    { data: tempHist, color: "#10b981", alpha: "rgba(16,185,129,0.14)" },
-    { data: wattHist.map(w => w * 2), color: "#f59e0b", alpha: "rgba(245,158,11,0.16)" }
-  ], maxWT, { dark: true });
+    { data: tempHist, color: "#10b981", alpha: "rgba(16,185,129,0.14)", maxVal: maxTemp },
+    { data: wattHist, color: "#f59e0b", alpha: "rgba(245,158,11,0.16)", maxVal: maxWatt }
+  ], maxTemp, {
+    dark: true,
+    padTop: 16,
+    labels: [
+      { text: `TEMP ${lastT > 0 ? lastT.toFixed(1) + "°C" : "—"} (0–${Math.round(maxTemp)}°)`, color: "#10b981", x: 4, y: 2, align: "left" },
+      { text: `PWR ${lastW > 0 ? lastW.toFixed(1) + "W" : "0.0W"} (0–${Math.round(maxWatt)}W)`, color: "#f59e0b", x: Math.max(120, wtW - 4), y: 2, align: "right" }
+    ]
+  });
 }
 
 function updateSignalTicker(m) {
   const tr = $id("tickerTrack");
   if (!tr || !m) return;
   const sn = m.sensors || {};
+  const ew = effectiveWatts(sn);
   const loads = m.coreLoads || [];
   const maxCore = loads.length ? Math.round(Math.max(...loads)) : 0;
   const items = [
     { tag: "CPU", val: `${Math.round(m.cpuPct)}%`, meta: `${m.cores}C · PK ${maxCore}%`, color: m.cpuPct >= 80 ? "#ff4d1c" : "#f59e0b" },
     { tag: "RAM", val: `${m.memUsedGb.toFixed(1)}G`, meta: `${Math.round(m.memPct)}% USED`, color: m.memPct >= 85 ? "#ff4d1c" : "#60a5fa" },
-    { tag: "PWR", val: sn.hasPower ? `${sn.watts.toFixed(1)}W` : (sn.sysPowerMeterW > 0 ? `${sn.sysPowerMeterW.toFixed(1)}W` : "AC"), meta: sn.powerState ? sn.powerState.toUpperCase() : "ONLINE", color: "#f59e0b" },
+    { tag: "PWR", val: ew.w > 0.05 ? `${ew.w.toFixed(1)}W` : (sn.hasPower ? "0.0W" : "AC"), meta: ew.label, color: "#f59e0b" },
     { tag: "TMP", val: sn.hasTemps ? `${sn.maxTempC.toFixed(0)}°C` : "—", meta: sn.throttledZones > 0 ? `${sn.throttledZones} THROTTLE` : "NOMINAL", color: sn.throttledZones > 0 ? "#ff4d1c" : "#10b981" },
     { tag: "NET ↓", val: fmtSpeed(m.netDownBps), meta: `↑ ${fmtSpeed(m.netUpBps)}`, color: "#10b981" },
     { tag: m.hasBattery ? "BAT" : "UP", val: m.hasBattery ? `${m.batteryPct}%` : m.uptime, meta: m.hasBattery ? (m.charging ? "CHARGING" : "DISCHARGING") : `${m.processCount} PROCS`, color: m.hasBattery && m.batteryPct <= 20 && !m.charging ? "#ff4d1c" : "#b8b2a6" },
@@ -2977,9 +3068,10 @@ async function pollMetrics() {
     upHist.push(m.netUpBps); upHist.shift();
 
     const sn = m.sensors || {};
-    window._liveWatts = sn.watts || 0;
+    const ew = effectiveWatts(sn);
+    window._liveWatts = ew.w;
     window._liveTemp = sn.maxTempC || -1;
-    wattHist.push(sn.watts || 0); wattHist.shift();
+    wattHist.push(ew.w); wattHist.shift();
     tempHist.push(sn.hasTemps ? sn.maxTempC : 0); tempHist.shift();
 
     const bd = sn.powerBreakdown || null;
@@ -3002,9 +3094,33 @@ async function pollMetrics() {
       }
     }
 
+    // Update global topbar + Perf Lab mode cards on EVERY tab (not just overview)
+    applyPerfModeUi(m.perfMode || "normal");
+
+    // Caffeine indicator (topbar button visible on every tab)
+    const caf = m.caffeine || {};
+    cafActive = !!caf.active;
+    const cBtn = $id("cafTopBtn");
+    const cTxt = $id("cafCountdown");
+    if (cBtn) {
+      if (cafActive) {
+        const rem = caf.indefinite ? "∞" : `${Math.floor(caf.remainingSec/60)}:${String(caf.remainingSec%60).padStart(2,'0')}`;
+        cBtn.textContent = `Awake: ${rem}`; cBtn.className = "btn btn-sm btn-active";
+      } else {
+        cBtn.textContent = "Awake: Off"; cBtn.className = "btn btn-sm";
+      }
+    }
+    if (cTxt) {
+      if (cafActive) {
+        const rem = caf.indefinite ? "∞" : `${Math.floor(caf.remainingSec/60)}:${String(caf.remainingSec%60).padStart(2,'0')}`;
+        cTxt.textContent = caf.indefinite ? "Staying awake indefinitely" : `Off in ${rem}`;
+      } else {
+        cTxt.textContent = "";
+      }
+    }
+
     if (activeTab !== "overview") return;
 
-    const pm = (m.perfMode || "normal").toUpperCase();
     if (m.kernel && m.kernel.ok) {
       $id("kCommit").textContent = `${m.kernel.commitUsedGb}/${m.kernel.commitLimitGb}G`;
       $id("kCache").textContent = `${m.kernel.systemCacheGb} GB`;
@@ -3012,15 +3128,6 @@ async function pollMetrics() {
       $id("kHandles").textContent = m.kernel.handles.toLocaleString();
       $id("kThreads").textContent = m.kernel.threads.toLocaleString();
     }
-    const pb = $id("perfModeBadge");
-    if (pb) {
-      pb.textContent = pm;
-      pb.className = pm === "TURBO" ? "pill rose" : pm === "QUIET" ? "pill green" : "pill muted";
-    }
-    ["normal","turbo","quiet"].forEach(k => {
-      const el = $id("mode" + k.charAt(0).toUpperCase() + k.slice(1));
-      if (el) el.classList.toggle("active", (m.perfMode || "normal") === k);
-    });
 
     setRing("cpuRing", m.cpuPct, "--accent");
     $id("cpuPctText").textContent = Math.round(m.cpuPct) + "%";
@@ -3043,18 +3150,6 @@ async function pollMetrics() {
       $id("fourthStatLabel").textContent = "Uptime & Procs";
       $id("uptimeText").textContent = m.uptime;
       $id("fourthStatSub").textContent = `${m.processCount} active processes`;
-    }
-
-    // Caffeine indicator
-    const caf = m.caffeine || {};
-    cafActive = !!caf.active;
-    const cBtn = $id("cafTopBtn");
-    const cTxt = $id("cafCountdown");
-    if (cafActive) {
-      const rem = caf.indefinite ? "∞" : `${Math.floor(caf.remainingSec/60)}:${String(caf.remainingSec%60).padStart(2,'0')}`;
-      cBtn.textContent = `Awake: ${rem}`; cBtn.className = "btn btn-sm btn-active"; cTxt.textContent = caf.indefinite ? "Staying awake indefinitely" : `Off in ${rem}`;
-    } else {
-      cBtn.textContent = "Keep Awake: Off"; cBtn.className = "btn btn-sm"; cTxt.textContent = "";
     }
 
     // Health banner
@@ -3098,20 +3193,35 @@ async function pollMetrics() {
     }
 
     // Live Wattage & Temperatures
-    if (sn.hasPower) {
-      $id("pwrWattsVal").textContent = `${sn.watts.toFixed(1)} W`;
-      const psp = $id("pwrStatePill");
-      psp.textContent = sn.powerState.toUpperCase();
-      psp.className = sn.charging ? "pill green" : sn.discharging ? "pill amber" : "pill muted";
-      const rt = sn.estRuntimeMin > 0 ? ` · ~${Math.floor(sn.estRuntimeMin/60)}h ${sn.estRuntimeMin%60}m left` : "";
-      $id("pwrMetaLine").textContent = `${sn.volts.toFixed(2)} V · ${sn.amps.toFixed(2)} A · ${sn.remainingWh.toFixed(1)} Wh${rt}`;
-    } else if (sn.sysPowerMeterW > 0) {
-      $id("pwrWattsVal").textContent = `${sn.sysPowerMeterW.toFixed(1)} W`;
-      $id("pwrStatePill").textContent = "POWER METER";
-      $id("pwrMetaLine").textContent = "AC System Power Meter";
+    const psp = $id("pwrStatePill");
+    if (ew.w > 0.05 || sn.hasPower) {
+      $id("pwrWattsVal").textContent = `${ew.w.toFixed(1)} W`;
+      psp.textContent = ew.label;
+      psp.className = ew.cls;
+      if (sn.hasPower && sn.discharging && Number(sn.dischargeW || 0) > 0.05) {
+        const rt = sn.estRuntimeMin > 0 ? ` · ~${Math.floor(sn.estRuntimeMin/60)}h ${sn.estRuntimeMin%60}m left` : "";
+        const emiHint = Number(sn.measuredWatts || 0) > 0.1 ? ` · ${Number(sn.measuredWatts).toFixed(1)} W EMI` : "";
+        $id("pwrMetaLine").textContent = `${sn.volts.toFixed(2)} V · ${sn.amps.toFixed(2)} A · ${sn.remainingWh.toFixed(1)} Wh${rt}${emiHint}`;
+      } else if (sn.hasPower && sn.charging && Number(sn.chargeW || 0) > 0.05) {
+        const sysHint = Number(sn.systemWatts || 0) > 0.1 ? ` · sys ~${Number(sn.systemWatts).toFixed(1)} W` : "";
+        $id("pwrMetaLine").textContent = `${sn.volts.toFixed(2)} V · ${sn.amps.toFixed(2)} A · ${sn.remainingWh.toFixed(1)} Wh${sysHint}`;
+      } else if (!ew.isBat && ew.w > 0.05) {
+        const parts = [];
+        const mw = Number(sn.measuredWatts || 0);
+        const estW = Math.max(0, ew.w - mw);
+        if (mw > 0.1) parts.push(`${mw.toFixed(1)} W EMI`);
+        if (estW > 0.1) parts.push(`~${estW.toFixed(1)} W est`);
+        if (sn.hasPower) parts.push(`Bat idle (${sn.volts.toFixed(2)} V · ${sn.remainingWh.toFixed(1)} Wh)`);
+        $id("pwrMetaLine").textContent = parts.join(" · ") || "AC system power";
+      } else if (sn.hasPower) {
+        $id("pwrMetaLine").textContent = `${sn.volts.toFixed(2)} V · ${sn.amps.toFixed(2)} A · ${sn.remainingWh.toFixed(1)} Wh`;
+      } else {
+        $id("pwrMetaLine").textContent = "AC System Power Meter";
+      }
     } else {
       $id("pwrWattsVal").textContent = "AC / N/A";
-      $id("pwrStatePill").textContent = "NO BATTERY";
+      psp.textContent = "NO BATTERY";
+      psp.className = "pill muted";
       $id("pwrMetaLine").textContent = "Laptop battery sensor not exposed on this device";
     }
 
@@ -3172,6 +3282,9 @@ async function pollMetrics() {
       if (bd.mode === "measured") {
         mp.textContent = "MEASURED · EMI";
         mp.className = "pill green";
+      } else if (bd.mode === "hybrid") {
+        mp.textContent = (bd.sourceLabel || "EMI + EST").toUpperCase();
+        mp.className = "pill green";
       } else if (bd.mode === "calibrating") {
         mp.textContent = "CALIBRATING EMI";
         mp.className = "pill amber";
@@ -3182,7 +3295,13 @@ async function pollMetrics() {
         mp.textContent = "ESTIMATED · AC";
         mp.className = "pill muted";
       }
-      $id("pwrBdTotal").textContent = `${Number(bd.totalW || 0).toFixed(1)} W total`;
+      const totVal = Number(bd.totalW || 0);
+      const measVal = Number(bd.measuredW || 0);
+      if (bd.mode === "hybrid" && measVal > 0.1) {
+        $id("pwrBdTotal").textContent = `${bd.anchored ? "" : "~"}${totVal.toFixed(1)} W total (${measVal.toFixed(1)} W EMI)`;
+      } else {
+        $id("pwrBdTotal").textContent = `${bd.mode === "estimated_ac" ? "~" : ""}${totVal.toFixed(1)} W total`;
+      }
       $id("pwrBdNote").textContent = bd.note || "";
 
       const emiBtn = $id("btnEnableEmi");
@@ -3190,6 +3309,7 @@ async function pollMetrics() {
 
       const comps = bd.components || [];
       const topComps = comps.filter(c => !c.isSubRail);
+      const subComps = comps.filter(c => c.isSubRail);
       const isCarbon = document.documentElement.getAttribute("data-theme") === "carbon";
       const barSig = (isCarbon ? "1" : "0") + "|" + topComps.map(c => c.key + ":" + c.label).join(",");
       const barEl = $id("pwrStackedBar");
@@ -3211,29 +3331,36 @@ async function pollMetrics() {
         seg.title = `${c.label}: ${Number(c.watts || 0).toFixed(2)} W (${pct.toFixed(1)}%)`;
       }
 
-      const gridSig = (isCarbon ? "1" : "0") + "|" + comps.map(c => `${c.key}:${c.label}:${c.isSubRail ? 1 : 0}:${c.measured ? 1 : 0}`).join(",");
+      const makeCardHtml = (c) => {
+        const col = railColor(c.key, c.color, isCarbon);
+        const badgeText = c.badge || (c.isSubRail ? "SUB" : (c.measured ? "LIVE" : "EST"));
+        const badgeStyle = badgeText === "LIVE"
+          ? "color:var(--emerald);border:1px solid rgba(5,150,105,0.35);"
+          : (badgeText === "SUB" || badgeText === "DERIVED")
+          ? "color:var(--ink-muted);border:1px solid var(--rule-soft);"
+          : "color:var(--amber);border:1px solid rgba(217,119,6,0.35);";
+        const tag = `<span style="font-family:var(--mono);font-size:8px;line-height:1.25;padding:0 4px;font-weight:700;white-space:nowrap;flex-shrink:0;${badgeStyle}">${esc(badgeText)}</span>`;
+        return `<div style="background:var(--bg);border:1px solid var(--rule-soft);border-left:3px solid ${col};padding:8px 10px;min-width:0;">` +
+          `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;">` +
+            `<span style="font-size:12px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;">${esc(c.label)}${tag}</span>` +
+            `<span class="pwr-w" style="font-size:12.5px;font-weight:800;font-family:var(--mono);color:${col};font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0;">0.00 W</span>` +
+          `</div>` +
+          `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);margin:4px 0 6px;min-width:0;">` +
+            `<span class="pwr-det" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>` +
+            `<span class="pwr-pct" style="white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums;">0.0%</span>` +
+          `</div>` +
+          `<div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:0%;background:${col};transition:width 0.35s ease;"></div></div>` +
+        `</div>`;
+      };
+
+      const gridSig = (isCarbon ? "1" : "0") + "|" + topComps.map(c => `${c.key}:${c.label}:${c.badge || ""}:${c.measured ? 1 : 0}`).join(",");
       const gridEl = $id("pwrComponentsGrid");
-      if (window._lastPowerGridSig !== gridSig || gridEl.children.length !== comps.length) {
+      if (window._lastPowerGridSig !== gridSig || gridEl.children.length !== topComps.length) {
         window._lastPowerGridSig = gridSig;
-        gridEl.innerHTML = comps.map(c => {
-          const col = railColor(c.key, c.color, isCarbon);
-          const tag = c.isSubRail
-            ? `<span style="font-family:var(--mono);font-size:8.5px;color:var(--ink-muted);border:1px solid var(--rule-soft);padding:0 4px;font-weight:700;margin-left:5px;">SUB</span>`
-            : (c.measured ? `<span style="font-family:var(--mono);font-size:8.5px;color:var(--emerald);font-weight:700;margin-left:5px;">LIVE</span>` : "");
-          return `<div style="background:var(--bg);border:1px solid var(--rule-soft);border-left:3px solid ${col};padding:8px 10px;">` +
-            `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">` +
-              `<span style="font-size:12px;font-weight:700;color:var(--ink);display:flex;align-items:center;">${esc(c.label)}${tag}</span>` +
-              `<span class="pwr-w" style="font-size:12.5px;font-weight:800;font-family:var(--mono);color:${col};font-variant-numeric:tabular-nums;">0.00 W</span>` +
-            `</div>` +
-            `<div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);margin:3px 0 6px;">` +
-              `<span class="pwr-det"></span><span class="pwr-pct">0.0%</span>` +
-            `</div>` +
-            `<div class="bar-track" style="height:5px;"><div class="bar-fill" style="width:0%;background:${col};transition:width 0.35s ease;"></div></div>` +
-          `</div>`;
-        }).join("");
+        gridEl.innerHTML = topComps.map(makeCardHtml).join("");
       }
-      for (let i = 0; i < comps.length; i++) {
-        const c = comps[i];
+      for (let i = 0; i < topComps.length; i++) {
+        const c = topComps[i];
         const card = gridEl.children[i];
         if (!card) continue;
         const pct = Math.max(0, Math.min(100, Number(c.sharePct || 0)));
@@ -3243,9 +3370,44 @@ async function pollMetrics() {
         const pEl = card.querySelector(".pwr-pct");
         const fEl = card.querySelector(".bar-fill");
         if (wEl) { wEl.textContent = `${Number(c.watts || 0).toFixed(2)} W`; wEl.style.color = col; }
-        if (dEl) dEl.textContent = c.detail || "";
+        if (dEl) { dEl.textContent = c.detail || ""; dEl.title = c.detail || ""; }
         if (pEl) pEl.textContent = `${pct.toFixed(1)}%`;
         if (fEl) { fEl.style.width = `${pct}%`; fEl.style.background = col; }
+      }
+
+      const subWrap = $id("pwrSubWrap");
+      const subGrid = $id("pwrSubGrid");
+      if (subWrap && subGrid) {
+        if (subComps.length > 0) {
+          subWrap.style.display = "block";
+          const parentLbl = subComps[0].parentLabel || "PKG";
+          const subTitle = $id("pwrSubTitle");
+          if (subTitle) subTitle.textContent = `CPU Package Sub-Rails (included in ${parentLbl} — not double-counted)`;
+          const subSig = (isCarbon ? "1" : "0") + "|" + subComps.map(c => `${c.key}:${c.label}:${c.badge || ""}`).join(",");
+          if (window._lastPowerSubSig !== subSig || subGrid.children.length !== subComps.length) {
+            window._lastPowerSubSig = subSig;
+            subGrid.innerHTML = subComps.map(makeCardHtml).join("");
+          }
+          for (let i = 0; i < subComps.length; i++) {
+            const c = subComps[i];
+            const card = subGrid.children[i];
+            if (!card) continue;
+            const pLbl = c.parentLabel || "PKG";
+            const pct = Math.max(0, Math.min(100, Number(c.pkgSharePct != null ? c.pkgSharePct : (c.sharePct || 0))));
+            const col = railColor(c.key, c.color, isCarbon);
+            const wEl = card.querySelector(".pwr-w");
+            const dEl = card.querySelector(".pwr-det");
+            const pEl = card.querySelector(".pwr-pct");
+            const fEl = card.querySelector(".bar-fill");
+            if (wEl) { wEl.textContent = `${Number(c.watts || 0).toFixed(2)} W`; wEl.style.color = col; }
+            if (dEl) { dEl.textContent = c.detail || ""; dEl.title = c.detail || ""; }
+            if (pEl) pEl.textContent = `${pct.toFixed(1)}% of ${pLbl}`;
+            if (fEl) { fEl.style.width = `${pct}%`; fEl.style.background = col; }
+          }
+        } else {
+          subWrap.style.display = "none";
+          window._lastPowerSubSig = "";
+        }
       }
     }
 
@@ -3439,8 +3601,10 @@ async function loadProcesses() {
         : procGrouped && p.count > 1
           ? `<button class="btn btn-sm" onclick='event.stopPropagation();expandAppGroup(${JSON.stringify(p.name)})'>PIDs</button>`
           : `<button class="btn btn-sm btn-danger" onclick='event.stopPropagation();confirmKill(${p.pid},${JSON.stringify(p.name)})'>End</button>`;
+      const iconPid = p.iconPid || p.pid;
+      const iconUrl = `/api/process/icon?pid=${encodeURIComponent(iconPid)}&name=${encodeURIComponent(p.name || "")}&t=${encodeURIComponent(TOKEN)}`;
       return `<tr class="clickable" onclick="openProcDrawer(${p.pid})">
-        <td><div class="proc-name">${esc(p.name)}${badge}</div><div class="proc-sub">${esc(p.title || p.path || "Background process")}</div></td>
+        <td><div class="proc-cell"><span class="proc-icon-wrap"><img class="proc-icon" src="${iconUrl}" alt="" loading="lazy" decoding="async" /></span><div class="proc-meta"><div class="proc-name">${esc(p.name)}${badge}</div><div class="proc-sub">${esc(p.title || p.path || "Background process")}</div></div></div></td>
         ${col2Html}
         <td class="num" style="color:${cpuCol};">${(p.cpuPct || 0).toFixed(1)}%</td>
         <td class="num" style="color:${timeCol};">${formatCpuTime(p.cpuSec)}<span class="inline-bar"><span style="width:${timeW}%;background:${timeCol};"></span></span></td>
@@ -3456,6 +3620,8 @@ async function openProcDrawer(pid) {
   document.getElementById("drawerBackdrop").classList.add("open");
   document.getElementById("drName").textContent = "Loading...";
   document.getElementById("drSub").textContent = "PID " + pid;
+  const drIco = document.getElementById("drIcon");
+  if (drIco) { drIco.style.display = "none"; drIco.src = ""; }
   document.getElementById("drDetails").innerHTML = "";
   document.getElementById("drActions").innerHTML = "";
   document.getElementById("drPriorityRow").innerHTML = "";
@@ -3463,6 +3629,10 @@ async function openProcDrawer(pid) {
     const d = await api(`/api/process/details?pid=${pid}`);
     if (!d.ok) { document.getElementById("drName").textContent = "Unavailable"; document.getElementById("drSub").textContent = d.message; return; }
     _aiLastProcDetail = d;
+    if (drIco) {
+      drIco.src = `/api/process/icon?pid=${encodeURIComponent(d.pid)}&name=${encodeURIComponent(d.name || "")}&t=${encodeURIComponent(TOKEN)}`;
+      drIco.style.display = "block";
+    }
     document.getElementById("drName").textContent = d.name;
     document.getElementById("drSub").textContent = `PID ${d.pid} · Parent ${d.parentPid}${d.suspended ? ' · FROZEN' : ''}`;
     document.getElementById("drActions").innerHTML = `
@@ -3681,22 +3851,44 @@ async function clearClips() { await api("/api/clipboard/clear", { method:"POST" 
 function quitApp() { confirmAction("Quit SysDeck", "Stop SysDeck and close the system tray icon?", "Quit SysDeck", async () => { try { await api("/api/quit", { method:"POST" }); } catch {} window.close(); }, true); }
 
 // ============ PERFORMANCE LAB ============
+let _perfModeBusy = false;
+function applyPerfModeUi(mode) {
+  const m = (mode || "normal").toLowerCase();
+  const pm = m.toUpperCase();
+  const pb = $id("perfModeBadge");
+  if (pb) {
+    pb.textContent = pm;
+    pb.className = pm === "TURBO" ? "pill rose" : pm === "QUIET" ? "pill green" : "pill muted";
+  }
+  ["normal","turbo","quiet"].forEach(k => {
+    const el = $id("mode" + k.charAt(0).toUpperCase() + k.slice(1));
+    if (el) el.classList.toggle("active", m === k);
+  });
+}
 async function setPerfMode(mode) {
+  if (_perfModeBusy) return;
+  _perfModeBusy = true;
+  ["modeNormal","modeTurbo","modeQuiet"].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
   toast(`Switching to ${mode.toUpperCase()} mode...`);
   try {
     const r = await api("/api/perf/mode", { method: "POST", body: { mode } });
+    if (r.mode) applyPerfModeUi(r.mode);
     toast(r.message, r.ok ? "ok" : "err");
     pollMetrics(); loadControlsState(); loadCpuControl();
   } catch (e) { toast(e.message, "err"); }
+  finally {
+    _perfModeBusy = false;
+    ["modeNormal","modeTurbo","modeQuiet"].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = false; });
+  }
 }
 
 // Direct Windows CPU Power & Performance Controls (powrprof.dll)
 let cpuState = null, cpuTarget = null;
 function setCpuTarget(t) {
   cpuTarget = t;
-  if (cpuState) renderCpuControl(cpuState);
+  if (cpuState) renderCpuControl(cpuState, true);
 }
-function renderCpuControl(s) {
+function renderCpuControl(s, forceSync = false) {
   if (!s || !s.ok) return;
   cpuState = s;
   if (!cpuTarget) cpuTarget = s.onAc ? "ac" : "dc";
@@ -3727,7 +3919,7 @@ function renderCpuControl(s) {
     const sl = document.getElementById(slId), tx = document.getElementById(valId);
     if (!sl || !tx) return;
     if (v === undefined || v < 0) { sl.disabled = true; tx.textContent = "N/A"; }
-    else { sl.disabled = false; if (document.activeElement !== sl) sl.value = v; tx.textContent = v + "%"; }
+    else { sl.disabled = false; if (forceSync || document.activeElement !== sl) sl.value = v; tx.textContent = v + "%"; }
   };
   setRange("cpuMinSlider", "cpuMinVal", p.minState);
   setRange("cpuMaxSlider", "cpuMaxVal", p.maxState);
@@ -3737,12 +3929,12 @@ function renderCpuControl(s) {
   const bSel = document.getElementById("cpuBoostSel");
   if (bSel) {
     if (p.boostMode === undefined || p.boostMode < 0) bSel.disabled = true;
-    else { bSel.disabled = false; if (document.activeElement !== bSel) bSel.value = String(p.boostMode); }
+    else { bSel.disabled = false; if (forceSync || document.activeElement !== bSel) bSel.value = String(p.boostMode); }
   }
   const cSel = document.getElementById("cpuCoolSel");
   if (cSel) {
     if (p.cooling === undefined || p.cooling < 0) cSel.disabled = true;
-    else { cSel.disabled = false; if (document.activeElement !== cSel) cSel.value = String(p.cooling); }
+    else { cSel.disabled = false; if (forceSync || document.activeElement !== cSel) cSel.value = String(p.cooling); }
   }
 
   const hint = document.getElementById("cpuProfileHint");
@@ -3770,32 +3962,36 @@ async function loadCpuControl() {
 async function setCpuOverlay(overlay) {
   try {
     const r = await api("/api/cpu/overlay", { method: "POST", body: { overlay } });
-    renderCpuControl(r);
+    if (r.ok) renderCpuControl(r, true);
+    else if (cpuState) renderCpuControl(cpuState, true);
     toast(r.message || "Power mode updated.", r.ok ? "ok" : "err");
-  } catch (e) { toast(e.message, "err"); }
+  } catch (e) { if (cpuState) renderCpuControl(cpuState, true); toast(e.message, "err"); }
 }
 async function setCpuSetting(key, val) {
   const t = cpuTarget || (cpuState && cpuState.onAc ? "ac" : "dc");
   try {
     const r = await api("/api/cpu/set", { method: "POST", body: { target: t, key, value: parseInt(val, 10) } });
-    renderCpuControl(r);
+    if (r.ok) renderCpuControl(r, true);
+    else if (cpuState) renderCpuControl(cpuState, true);
     toast(r.message || "CPU setting updated.", r.ok ? "ok" : "err");
-  } catch (e) { toast(e.message, "err"); }
+  } catch (e) { if (cpuState) renderCpuControl(cpuState, true); toast(e.message, "err"); }
 }
 async function applyCpuPreset(preset) {
   const t = cpuTarget || (cpuState && cpuState.onAc ? "ac" : "dc");
   try {
     const r = await api("/api/cpu/preset", { method: "POST", body: { target: t, preset } });
-    renderCpuControl(r);
+    if (r.ok) renderCpuControl(r, true);
+    else if (cpuState) renderCpuControl(cpuState, true);
     toast(r.message || "Preset applied.", r.ok ? "ok" : "err");
-  } catch (e) { toast(e.message, "err"); }
+  } catch (e) { if (cpuState) renderCpuControl(cpuState, true); toast(e.message, "err"); }
 }
 async function restoreCpuBackup() {
   try {
     const r = await api("/api/cpu/restore", { method: "POST" });
-    renderCpuControl(r);
+    if (r.ok) renderCpuControl(r, true);
+    else if (cpuState) renderCpuControl(cpuState, true);
     toast(r.message || "Restored original CPU settings.", r.ok ? "ok" : "err");
-  } catch (e) { toast(e.message, "err"); }
+  } catch (e) { if (cpuState) renderCpuControl(cpuState, true); toast(e.message, "err"); }
 }
 async function openOemApp() {
   try {
@@ -3818,49 +4014,69 @@ async function loadHwSpecs() {
 }
 
 let benchPoll = null;
+function setBenchButtonsDisabled(dis) {
+  document.querySelectorAll("#tab-perf .bench-btn").forEach(b => { b.disabled = dis; });
+}
 function loadBenchPB() {
-  const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
-  if (pb.single) document.getElementById("bSingleSub").textContent = `pts · PB: ${pb.single}`;
-  if (pb.ram) document.getElementById("bRamSub").textContent = `GB/s · PB: ${pb.ram}`;
+  try {
+    const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
+    if (pb.single) document.getElementById("bSingleSub").textContent = `pts · PB: ${Number(pb.single).toLocaleString()}`;
+    if (pb.ram) document.getElementById("bRamSub").textContent = `GB/s · PB: ${pb.ram}`;
+  } catch {}
 }
 async function runBench(kind) {
-  document.getElementById("btnBenchAll").disabled = true;
+  setBenchButtonsDisabled(true);
   document.getElementById("benchStatus").textContent = "Starting " + kind + " benchmark...";
   try {
-    await api("/api/perf/bench/start", { method: "POST", body: { kind } });
+    const startRes = await api("/api/perf/bench/start", { method: "POST", body: { kind } });
+    if (!startRes || !startRes.ok) {
+      toast((startRes && startRes.message) || "A benchmark is already running.", "err");
+      if (!benchPoll) setBenchButtonsDisabled(false);
+      return;
+    }
     if (benchPoll) clearInterval(benchPoll);
     benchPoll = setInterval(async () => {
-      const s = await api("/api/perf/bench/status");
-      document.getElementById("benchStatus").textContent = s.status;
-      if (!s.running) {
-        clearInterval(benchPoll);
-        document.getElementById("btnBenchAll").disabled = false;
-        if (s.result) {
-          const r = s.result;
-          const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
-          if (r.cpuSingleScore) {
-            pb.single = Math.max(pb.single || 0, r.cpuSingleScore);
-            document.getElementById("bSingle").textContent = r.cpuSingleScore.toLocaleString();
-            document.getElementById("bSingleSub").textContent = `${r.cpuSingleMs} ms · PB: ${pb.single.toLocaleString()}`;
-            document.getElementById("bMulti").textContent = r.cpuMultiScore.toLocaleString();
-            document.getElementById("bMultiSub").textContent = `${r.cpuMultiMs} ms · ${r.cpuScaling}× scaling`;
+      try {
+        const s = await api("/api/perf/bench/status");
+        document.getElementById("benchStatus").textContent = s.status;
+        if (!s.running) {
+          clearInterval(benchPoll);
+          benchPoll = null;
+          setBenchButtonsDisabled(false);
+          if (s.result) {
+            const r = s.result;
+            const pb = JSON.parse(localStorage.getItem("pulse_bench_pb") || "{}");
+            if (r.cpuSingleScore) {
+              pb.single = Math.max(pb.single || 0, r.cpuSingleScore);
+              document.getElementById("bSingle").textContent = r.cpuSingleScore.toLocaleString();
+              document.getElementById("bSingleSub").textContent = `${r.cpuSingleMs} ms · PB: ${pb.single.toLocaleString()}`;
+              document.getElementById("bMulti").textContent = r.cpuMultiScore.toLocaleString();
+              document.getElementById("bMultiSub").textContent = `${r.cpuMultiMs} ms · ${r.cpuScaling}× scaling`;
+            }
+            if (r.ramGbps) {
+              pb.ram = Math.max(pb.ram || 0, r.ramGbps);
+              document.getElementById("bRam").textContent = r.ramGbps + " GB/s";
+              document.getElementById("bRamSub").textContent = `Sequential · PB: ${pb.ram}`;
+            }
+            if (r.diskWriteMbps) {
+              document.getElementById("bDisk").textContent = `${r.diskWriteMbps} / ${r.diskReadMbps}`;
+              document.getElementById("bDiskSub").textContent = "MB/s Write / Read";
+            }
+            localStorage.setItem("pulse_bench_pb", JSON.stringify(pb));
+            toast("Benchmark complete!");
+            playSynth("powerup");
+          } else if (s.status && s.status.startsWith("Error")) {
+            toast(s.status, "err");
           }
-          if (r.ramGbps) {
-            pb.ram = Math.max(pb.ram || 0, r.ramGbps);
-            document.getElementById("bRam").textContent = r.ramGbps + " GB/s";
-            document.getElementById("bRamSub").textContent = `Sequential · PB: ${pb.ram}`;
-          }
-          if (r.diskWriteMbps) {
-            document.getElementById("bDisk").textContent = `${r.diskWriteMbps} / ${r.diskReadMbps}`;
-            document.getElementById("bDiskSub").textContent = "MB/s Write / Read";
-          }
-          localStorage.setItem("pulse_bench_pb", JSON.stringify(pb));
-          toast("Benchmark complete!");
-          playSynth("powerup");
         }
+      } catch (pollErr) {
+        clearInterval(benchPoll);
+        benchPoll = null;
+        setBenchButtonsDisabled(false);
+        toast(pollErr.message, "err");
       }
     }, 350);
-  } catch (e) { document.getElementById("btnBenchAll").disabled = false; toast(e.message, "err"); }
+  } catch (e) { setBenchButtonsDisabled(false); toast(e.message, "err"); }
 }
 
 async function runDnsRace() {
@@ -4182,10 +4398,11 @@ async function toggleProBalance() {
   } catch (e) { toast(e.message, "err"); }
 }
 async function updateProBalanceThreshold(val) {
-  if (!pbState.enabled) return;
-  const r = await api("/api/ultra/probalance", { method: "POST", body: { enabled: true, thresholdPct: parseFloat(val) } });
-  renderProBalanceBadge(r);
-  toast(`ProBalance threshold set to ${val}%`);
+  try {
+    const r = await api("/api/ultra/probalance", { method: "POST", body: { enabled: !!pbState.enabled, thresholdPct: parseFloat(val) } });
+    renderProBalanceBadge(r);
+    toast(pbState.enabled ? `ProBalance threshold set to ${val}%` : `ProBalance threshold saved: ${val}% (inactive)`);
+  } catch (e) { toast(e.message, "err"); }
 }
 
 // Process Affinity & Security in Slide-Over Drawer
@@ -4396,7 +4613,9 @@ async function loadLaptopHealth() {
       gHtml += `<div class="drive-item"><div class="drive-top"><span class="drive-name">ACPI Thermal Zones</span><span class="pill amber">${g.thermalZonesC.map(t=>t+"°C").join(" · ")}</span></div></div>`;
     }
     if (h.sensors && h.sensors.hasTemps) {
-      gHtml += `<div class="drive-item"><div class="drive-top"><span class="drive-name">System Thermal Zones (${h.sensors.zoneCount})</span><span class="pill green">Peak ${h.sensors.maxTempC}°C · Avg ${h.sensors.avgTempC}°C</span></div><div class="drive-free">Min ${h.sensors.minTempC}°C · Power: ${h.sensors.hasPower ? h.sensors.watts.toFixed(1) + ' W (' + h.sensors.volts.toFixed(2) + ' V)' : 'AC'}</div></div>`;
+      const hew = effectiveWatts(h.sensors);
+      const pTxt = hew.w > 0.05 ? `${hew.w.toFixed(1)} W (${hew.isBat ? h.sensors.volts.toFixed(2) + " V" : hew.label})` : "AC";
+      gHtml += `<div class="drive-item"><div class="drive-top"><span class="drive-name">System Thermal Zones (${h.sensors.zoneCount})</span><span class="pill green">Peak ${h.sensors.maxTempC}°C · Avg ${h.sensors.avgTempC}°C</span></div><div class="drive-free">Min ${h.sensors.minTempC}°C · Power: ${pTxt}</div></div>`;
     }
     document.getElementById("gpuThermalsBox").innerHTML = gHtml || `<div style="color:var(--text-muted);">No GPU data exposed.</div>`;
 
@@ -5080,8 +5299,10 @@ let _lastCulpritPid = -1;
 const FLOW_TIPS = {
   cpu: "Lower CPU load or switch to Efficiency Mode in Performance Lab to save the most watts.",
   gpu: "Close hardware-accelerated video tabs or heavy Lively Wallpaper scenes when on battery.",
+  uncore: "Uncore/SoC covers L3 cache, memory controller, media engine, NPU & IO inside PKG.",
+  ram: "RAM draw scales with installed capacity & memory activity; firmware often omits DRAM RAPL.",
   display: "Lowering brightness from 80% → 40% and switching to 60 Hz saves ~1.5–2.5 W.",
-  system: "RAM, board, PMIC, cooling fan, and USB peripherals share this baseline rail.",
+  system: "Board, PMIC, VRMs, cooling fans, and USB peripherals share this baseline rail.",
   audio: "Muting or lowering speaker volume trims audio amplifier draw during long sessions.",
   camera: "Active webcam uses ~1.15 W extra; close video calls or tabs when finished.",
   disk: "NVMe SSD stays low power when idle; heavy indexing or downloads trigger brief spikes.",
@@ -5093,11 +5314,16 @@ function renderPowerFlowFromSnapshot(bd, m) {
   if (!bd) return;
   const mp = document.getElementById("elModePill");
   if (bd.mode === "measured") { mp.textContent = "MEASURED · EMI"; mp.className = "pill green"; }
+  else if (bd.mode === "hybrid") { mp.textContent = (bd.sourceLabel || "EMI + EST").toUpperCase(); mp.className = "pill green"; }
   else if (bd.mode === "calibrating") { mp.textContent = "CALIBRATING EMI"; mp.className = "pill amber"; }
   else if (bd.mode === "estimated_battery") { mp.textContent = "ESTIMATED · BATTERY"; mp.className = "pill amber"; }
   else { mp.textContent = "ESTIMATED · AC"; mp.className = "pill muted"; }
 
-  document.getElementById("elTotalPill").textContent = `${Number(bd.totalW || 0).toFixed(1)} W total`;
+  const totW = Number(bd.totalW || 0);
+  const measW = Number(bd.measuredW || 0);
+  document.getElementById("elTotalPill").textContent = (bd.mode === "hybrid" && measW > 0.1)
+    ? `${bd.anchored ? "" : "~"}${totW.toFixed(1)} W (${measW.toFixed(1)} W EMI)`
+    : `${totW.toFixed(1)} W total`;
   document.getElementById("elFlowNote").textContent = bd.note || "";
   const eBtn = document.getElementById("elBtnEnableEmi");
   if (eBtn) eBtn.style.display = (!(m && m.isAdmin) && bd.emiFound && bd.emiStatus === "access_denied") ? "inline-flex" : "none";
@@ -5108,7 +5334,8 @@ function renderPowerFlowFromSnapshot(bd, m) {
   if (!svg) return;
 
   const isBat = m && m.sensors && m.sensors.discharging && !m.sensors.powerOnline;
-  const hubTitle = isBat ? "BATTERY" : "AC / PWR";
+  const isChg = m && m.sensors && m.sensors.charging && Number(m.sensors.chargeW || 0) > 0.05;
+  const hubTitle = isBat ? "BATTERY" : (isChg ? "AC + CHG" : (bd.mode === "hybrid" ? "AC · EMI+EST" : "AC / PWR"));
   const hubCol = isBat ? "#f59e0b" : "#10b981";
   const slots = [
     { x: 378, y: 24 }, { x: 564, y: 24 },
@@ -5147,10 +5374,13 @@ function renderPowerFlowFromSnapshot(bd, m) {
     const sel = c.key === _selectedFlowKey ? " selected" : "";
     const w = Number(c.watts || 0);
     const pct = Number(c.sharePct || 0);
+    const shortLbl = c.label === "CPU Package (PKG)" ? "CPU Pkg (PKG)"
+      : (c.label === "Speakers / Audio" ? "Speakers / Audio"
+      : (c.label.length > 16 ? c.label.slice(0, 15) + '…' : c.label));
     html += `<g class="flow-node${sel}" style="color:${col};" transform="translate(${s.x},${s.y})" onclick="selectFlowNode('${esc(c.key)}')">` +
       `<rect width="174" height="48" rx="1" fill="#141413" stroke="${sel ? col : '#2e2c28'}" stroke-width="${sel ? '1.8' : '1'}" />` +
       `<rect width="3" height="48" fill="${col}" />` +
-      `<text x="12" y="20" fill="#f4f1ea" font-size="11" font-weight="700" font-family="Space Grotesk, Segoe UI, sans-serif">${esc(c.label.length > 15 ? c.label.slice(0, 14) + '…' : c.label)}</text>` +
+      `<text x="12" y="20" fill="#f4f1ea" font-size="10.2" font-weight="700" font-family="Space Grotesk, Segoe UI, sans-serif">${esc(shortLbl)}</text>` +
       `<text x="12" y="36" fill="#8e897e" font-size="8.5" font-family="JetBrains Mono, Consolas, monospace">${esc((c.detail || '').slice(0, 20))}</text>` +
       `<text x="165" y="21" text-anchor="end" fill="${col}" font-size="11" font-weight="800" font-family="JetBrains Mono, Consolas, monospace">${w.toFixed(2)}W</text>` +
       `<text x="165" y="36" text-anchor="end" fill="#9e988c" font-size="9" font-family="JetBrains Mono, Consolas, monospace">${pct.toFixed(0)}%</text>` +
@@ -5160,10 +5390,11 @@ function renderPowerFlowFromSnapshot(bd, m) {
 
   const active = comps.find(c => c.key === _selectedFlowKey) || comps[0];
   if (active) {
+    const srcTag = active.measured ? "(Hardware Measured)" : (active.badge === "DERIVED" ? "(Derived)" : "(Estimated)");
     document.getElementById("fdName").textContent = active.label;
     document.getElementById("fdWatts").textContent = `${Number(active.watts || 0).toFixed(2)} W`;
     document.getElementById("fdWatts").style.color = railColor(active.key, active.color, true);
-    document.getElementById("fdDetail").textContent = `${Number(active.sharePct || 0).toFixed(1)}% of total draw · ${active.detail || ""} ${active.measured ? "(Hardware Measured)" : "(Estimated)"}`;
+    document.getElementById("fdDetail").textContent = `${Number(active.sharePct || 0).toFixed(1)}% of total draw · ${active.detail || ""} ${srcTag}`;
     document.getElementById("fdTip").textContent = FLOW_TIPS[active.key] || "";
   }
 }
@@ -5229,7 +5460,7 @@ async function loadEnergyLab() {
       const pct = Math.max(0, Math.min(100, Number(a.sharePct || 0)));
       const badges = `${a.usesCam ? '<span class="pill rose" style="font-size:9px;padding:1px 5px;margin-left:5px;">CAM</span>' : ''}${a.usesMic ? '<span class="pill amber" style="font-size:9px;padding:1px 5px;margin-left:4px;">MIC</span>' : ''}`;
       const act = a.protected ? `<span style="font-size:10px;color:var(--text-muted);">System</span>` : `<div style="display:flex;gap:4px;justify-content:flex-end;"><button class="btn btn-sm btn-ai" style="padding:3px 6px;" onclick='askAgyEnergyApp(${JSON.stringify(a.name)},${Number(a.watts || 0).toFixed(2)},${a.cpuPct || 0},${a.gpuPct || 0},${a.memMb || 0})'>AI</button><button class="btn btn-sm" onclick="throttlePowerApp(${a.pid}, '${esc(a.name)}')">Throttle</button></div>`;
-      return `<div style="display:grid;grid-template-columns:1.4fr 110px 72px 72px 72px 72px 86px;gap:8px;align-items:center;padding:7px 10px;background:var(--bg);border:1px solid var(--rule-faint);">` +
+      return `<div class="el-app-row" style="display:grid;grid-template-columns:1.4fr 110px 76px 76px 72px 78px 128px;gap:8px;align-items:center;padding:7px 10px;background:var(--bg);border:1px solid var(--rule-faint);">` +
         `<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--ink);">${esc(a.name)}${badges} <span style="font-weight:500;font-family:var(--mono);font-size:10px;color:var(--ink-muted);">(${a.procs})</span></div>` +
         `<div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:var(--accent);"></div></div>` +
         `<span style="font-family:var(--mono);font-weight:700;color:var(--amber);text-align:right;">${Number(a.watts).toFixed(2)} W</span>` +
@@ -5297,17 +5528,36 @@ function updateWhatIfSim() {
   document.getElementById("simVolVal").textContent = vol + "%";
   document.getElementById("simCpuVal").textContent = cpu + "%";
 
-  const simDisp = (0.55 + 2.8 * Math.pow(bri / 100, 1.4)) * (oledDark ? 0.80 : 1.0) - (use60 ? 0.55 : 0.0);
-  const simCpu = 0.6 + 18.0 * Math.pow(cpu / 100, 1.3);
-  const simAudio = 0.04 + 1.1 * Math.pow(vol / 100, 1.35);
-  const simW = Math.max(2.6, Math.max(0.35, simDisp) + simCpu + simAudio + 2.55);
-
-  const liveW = (_lastLab && _lastLab.liveWatts > 0.3) ? _lastLab.liveWatts : ((window._lastBreakdown && window._lastBreakdown.totalW) || simW);
+  const bd = window._lastBreakdown || null;
+  const tel = (bd && bd.telemetry) || {};
+  const liveBri = tel.hasBrightness ? Number(tel.brightnessPct) : 40;
+  const liveVol = tel.audioAvailable ? Number(tel.audioVolume) : 50;
+  const liveCpu = Math.max(5, Math.min(100, Number(tel.cpuPct || 15)));
+  const liveHighHz = _lastLab && _lastLab.display && _lastLab.display.isHighRefresh;
+  const liveW = (_lastLab && _lastLab.liveWatts > 0.3) ? _lastLab.liveWatts : ((bd && bd.totalW) || 12.0);
   const remWh = (_lastLab && _lastLab.remainingWh > 1) ? _lastLab.remainingWh : 50;
+
+  // Anchor delta cleanly to live breakdown so "Match Current PC" reads ~0.0 W delta
+  const modelCpu = (c) => 0.6 + 18.0 * Math.pow(Math.max(1, c) / 100, 1.3);
+  const modelDisp = (b) => 0.55 + 2.8 * Math.pow(Math.max(5, b) / 100, 1.4);
+  const modelAudio = (v) => 0.04 + 1.1 * Math.pow(Math.max(0, v) / 100, 1.35);
+
+  const liveCpuComp = bd && (bd.components || []).find(c => !c.isSubRail && c.key === "cpu");
+  const cpuScale = (liveCpuComp && liveCpuComp.watts > 0.2) ? Math.max(0.4, Math.min(4.0, Number(liveCpuComp.watts) / modelCpu(liveCpu))) : 1.0;
+
+  const dCpu = (modelCpu(cpu) - modelCpu(liveCpu)) * cpuScale;
+  const dDispBase = modelDisp(bri) - modelDisp(liveBri);
+  const dHz = (liveHighHz && use60) ? -0.65 : ((!liveHighHz && !use60) ? 0.65 : 0.0);
+  const dOled = oledDark ? -0.20 * modelDisp(bri) : 0.0;
+  const dAudio = (tel.audioAvailable && !tel.audioMuted && tel.audioPeak >= 0.005) ? (modelAudio(vol) - modelAudio(liveVol)) : 0.0;
+
+  const simW = Math.max(2.6, liveW + dCpu + dDispBase + dHz + dOled + dAudio);
   const diffW = liveW - simW;
 
   document.getElementById("simOutW").textContent = `${simW.toFixed(1)} W`;
-  document.getElementById("simDeltaW").textContent = `${diffW >= 0 ? 'Saves ' : 'Adds '}${Math.abs(diffW).toFixed(1)} W vs live (${liveW.toFixed(1)} W)`;
+  document.getElementById("simDeltaW").textContent = Math.abs(diffW) < 0.05
+    ? `Matches live (${liveW.toFixed(1)} W)`
+    : `${diffW >= 0 ? 'Saves ' : 'Adds '}${Math.abs(diffW).toFixed(1)} W vs live (${liveW.toFixed(1)} W)`;
 
   const liveMin = (remWh / Math.max(0.5, liveW)) * 60;
   const simMin = (remWh / Math.max(0.5, simW)) * 60;
@@ -5413,9 +5663,12 @@ let _aiLoading = false;
 let _aiError = null;
 let _aiAvailable = null;
 let _aiLastProcDetail = null;
-let _aiDefaultModel = "Orchestrator";
-let _aiModels = [];
-let _aiSelectedModel = localStorage.getItem("pulse_ai_model") || "";
+let _aiDefaultModel = "gemini-helium-medium";
+let _aiModels = [
+  { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" }
+];
+let _aiSelectedModel = localStorage.getItem("pulse_ai_model") === "gemini-api:gemini-4-helium-medium" ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium";
 let _aiModelsLoaded = false;
 let _aiCodeStore = [];
 let _aiStreamAbort = null;
@@ -5423,7 +5676,9 @@ let _aiStreamTimer = null;
 let _aiStreamStartedAt = 0;
 let _aiStreamPhase = "";
 let _aiStreamText = "";
-let _aiStreamRaf = 0;
+let _aiStreamFlushTimer = 0;
+let _aiStreamLastPaint = 0;
+let _aiStreamFirstPainted = false;
 let _aiStreamCancelled = false;
 
 function warmAiEngine(force) {
@@ -5534,12 +5789,12 @@ async function cancelAiRequest() {
 }
 
 function aiModelLabel(id) {
-  if (!id) return `Default (${_aiDefaultModel})`;
-  const found = _aiModels.find(m => m.id === id);
-  return found ? found.label : id;
+  const norm = id === "gemini-api:gemini-4-helium-medium" ? id : "gemini-helium-medium";
+  const found = _aiModels.find(m => m.id === norm);
+  return found ? found.label : norm;
 }
 function setAiModel(val) {
-  _aiSelectedModel = String(val || "").trim();
+  _aiSelectedModel = val === "gemini-api:gemini-4-helium-medium" ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium";
   localStorage.setItem("pulse_ai_model", _aiSelectedModel);
   toast(`AI model: ${aiModelLabel(_aiSelectedModel)}`);
   const bd = document.getElementById("aiBackdrop");
@@ -5548,12 +5803,12 @@ function setAiModel(val) {
 function populateAiModelSelect() {
   const sel = document.getElementById("aiModelSelect");
   if (!sel) return;
-  let opts = `<option value="">Default (${esc(_aiDefaultModel)})</option>`;
+  let opts = "";
   for (const m of _aiModels) {
     opts += `<option value="${esc(m.id)}">${esc(m.label)}</option>`;
   }
   sel.innerHTML = opts;
-  sel.value = _aiModels.some(m => m.id === _aiSelectedModel) ? _aiSelectedModel : "";
+  sel.value = _aiModels.some(m => m.id === _aiSelectedModel) ? _aiSelectedModel : "gemini-helium-medium";
 }
 async function loadAiModels() {
   if (_aiModelsLoaded) return;
@@ -5691,10 +5946,11 @@ function updateAiContextChips() {
   const m = window._lastMetrics;
   if (!m) return;
   const sn = m.sensors || {};
+  const ew = effectiveWatts(sn);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set("aiCtxCpu", `CPU ${Math.round(m.cpuPct || 0)}%`);
   set("aiCtxRam", `RAM ${Math.round(m.memPct || 0)}%`);
-  set("aiCtxPwr", sn.hasPower ? `${Number(sn.watts || 0).toFixed(1)}W` : (sn.sysPowerMeterW > 0 ? `${Number(sn.sysPowerMeterW).toFixed(1)}W` : "AC"));
+  set("aiCtxPwr", ew.w > 0.05 ? `${ew.w.toFixed(1)}W` : "AC");
   set("aiCtxTmp", sn.hasTemps && sn.maxTempC > 0 ? `${Number(sn.maxTempC).toFixed(0)}°C` : "— °C");
 }
 async function checkAiStatus() {
@@ -5744,19 +6000,19 @@ function renderAiDrawer() {
         return `<div class="ai-msg-user"><div style="font-family:var(--mono);font-size:8px;letter-spacing:0.12em;text-transform:uppercase;color:var(--ink-muted);margin-bottom:3px;">You</div>${attHtml}${esc(msg.text)}</div>`;
       }
       const dur = msg.durationMs ? `${(Number(msg.durationMs) / 1000).toFixed(1)}s` : "";
-      const ttftTip = msg.firstTokenMs ? `First token: ${(Number(msg.firstTokenMs) / 1000).toFixed(1)}s` : "";
+      const ttftText = msg.firstTokenMs != null ? ` · 1st ${(Number(msg.firstTokenMs) / 1000).toFixed(1)}s` : "";
       const modTag = msg.model ? ` · ${esc(aiModelLabel(msg.model))}` : "";
       const srcHtml = (msg.sources && msg.sources.length)
         ? `<div class="ai-sources">${msg.sources.slice(0, 6).map(s => `<a class="ai-src-pill" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(s.url)}">↗ ${esc(s.title)}</a>`).join("")}</div>`
         : "";
-      return `<div class="ai-msg-bot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;">${msg.webEnabled ? `<span style="color:#10b981;">WEB</span>` : ""}<span title="${esc(ttftTip)}">${dur}</span><button class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${idx})">COPY</button></div></div>${aiSafeMarkdown(msg.text)}${srcHtml}</div>`;
+      return `<div class="ai-msg-bot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;">${msg.webEnabled ? `<span style="color:#10b981;">WEB</span>` : ""}<span>${dur}${ttftText}</span><button class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${idx})">COPY</button></div></div>${aiSafeMarkdown(msg.text)}${srcHtml}</div>`;
     }).join("");
   }
   if (_aiLoading) {
     const modTag = _aiSelectedModel ? ` · ${esc(aiModelLabel(_aiSelectedModel))}` : "";
     const elapsed = _aiStreamStartedAt ? `${((performance.now() - _aiStreamStartedAt) / 1000).toFixed(1)}s` : "0.0s";
     const bodyHtml = _aiStreamText
-      ? `<div class="ai-stream-cursor">${aiSafeMarkdown(_aiStreamText)}</div>`
+      ? `<div class="ai-stream-plain ai-stream-cursor" id="aiStreamPlain">${esc(_aiStreamText)}</div>`
       : `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || (_aiWebEnabled ? "Warming & thinking..." : "Analyzing live telemetry..."))}</span></div>`;
     html += `<div class="ai-msg-bot" id="aiStreamBot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;"><span id="aiStreamTimer">${elapsed}</span><button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:1px 6px;font-size:8.5px;" onclick="cancelAiRequest()">STOP</button></div></div><div id="aiStreamBody">${bodyHtml}</div></div>`;
   }
@@ -5770,22 +6026,37 @@ function isAiNearBottom(el) {
   return !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 90);
 }
 function flushAiStreamDom() {
-  _aiStreamRaf = 0;
+  _aiStreamFlushTimer = 0;
+  _aiStreamLastPaint = performance.now();
   const body = document.getElementById("aiBody");
   const target = document.getElementById("aiStreamBody");
   if (!target) return;
   const stick = isAiNearBottom(body);
   if (_aiStreamText) {
-    _aiCodeStore = [];
-    target.innerHTML = `<div class="ai-stream-cursor">${aiSafeMarkdown(_aiStreamText)}</div>`;
+    let plain = document.getElementById("aiStreamPlain");
+    if (!plain) {
+      target.innerHTML = `<div class="ai-stream-plain ai-stream-cursor" id="aiStreamPlain"></div>`;
+      plain = document.getElementById("aiStreamPlain");
+    }
+    plain.textContent = _aiStreamText;
   } else {
     target.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || "Thinking...")}</span></div>`;
   }
   if (stick && body) body.scrollTop = body.scrollHeight;
 }
 function scheduleAiStreamPaint() {
-  if (_aiStreamRaf) return;
-  _aiStreamRaf = requestAnimationFrame(flushAiStreamDom);
+  if (!_aiStreamFirstPainted && _aiStreamText) {
+    _aiStreamFirstPainted = true;
+    flushAiStreamDom();
+    return;
+  }
+  const wait = Math.max(0, 35 - (performance.now() - _aiStreamLastPaint));
+  if (wait === 0) {
+    if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
+    flushAiStreamDom();
+  } else if (!_aiStreamFlushTimer) {
+    _aiStreamFlushTimer = setTimeout(flushAiStreamDom, wait);
+  }
 }
 function copyAiMsg(idx) {
   const m = _aiMessages[idx];
@@ -5835,12 +6106,12 @@ function buildAiTelemetrySnapshot() {
   const lines = [];
   lines.push(`ActiveTab=${activeTab} | Host=${m.host || "?"} | CPU=${m.cpuName || "?"} (${m.cores || "?"} logical cores)`);
   lines.push(`CPU=${m.cpuPct}% | RAM=${m.memUsedGb}G/${(Number(m.memUsedGb||0)+Number(m.memAvailGb||0)).toFixed(1)}G (${m.memPct}%) | NetDown=${fmtSpeed(m.netDownBps||0)} | NetUp=${fmtSpeed(m.netUpBps||0)} | Procs=${m.processCount} | Uptime=${m.uptime} | PerfMode=${m.perfMode}`);
-  if (m.hasBattery) lines.push(`Battery=${m.batteryPct}% | Charging=${m.charging} | Watts=${sn.watts}W | Volts=${sn.volts}V | Amps=${sn.amps}A | RemWh=${sn.remainingWh}Wh | EstMin=${sn.estRuntimeMin}`);
+  if (m.hasBattery) lines.push(`Battery=${m.batteryPct}% | Charging=${m.charging} | BatWatts=${sn.watts}W | SysWatts=${sn.systemWatts}W (${sn.powerModeLabel}) | MeasuredW=${sn.measuredWatts}W | Volts=${sn.volts}V | Amps=${sn.amps}A | RemWh=${sn.remainingWh}Wh | EstMin=${sn.estRuntimeMin}`);
   if (sn.hasTemps) lines.push(`Temps: Peak=${sn.maxTempC}C Avg=${sn.avgTempC}C Min=${sn.minTempC}C ThrottledZones=${sn.throttledZones} Src=${sn.tempSource} | Zones=${(sn.zones||[]).slice(0,8).map(z=>z.name+":"+z.tempC+"C").join(", ")}`);
   if (sn.fans && sn.fans.length) lines.push(`Fans=${sn.fans.map(f=>f.name+":"+f.rpm+"RPM").join(", ")}`);
   if (m.drives && m.drives.length) lines.push(`Drives=${m.drives.map(d=>d.name+" "+d.pct+"% ("+d.freeGb+"G free)").join(" | ")}`);
   if (bd.components && bd.components.length) {
-    lines.push(`PowerBreakdown (${bd.mode}, ${bd.totalW}W): ` + bd.components.map(c => `${c.label}=${Number(c.watts||0).toFixed(2)}W (${Number(c.sharePct||0).toFixed(0)}%${c.measured?",measured":""})`).join(" | "));
+    lines.push(`PowerBreakdown (${bd.mode}, total=${bd.totalW}W, measured=${bd.measuredW}W, est=${bd.estimatedW}W): ` + bd.components.map(c => `${c.label}=${Number(c.watts||0).toFixed(2)}W (${c.badge || (c.measured?"LIVE":"EST")}${c.isSubRail?",sub":""})`).join(" | "));
   }
   if (window._lastLab || _lastLab) {
     const lab = _lastLab || {};
@@ -5899,6 +6170,9 @@ async function sendAiQuestion(overrideText) {
   _aiLoading = true;
   _aiStreamCancelled = false;
   _aiStreamText = "";
+  _aiStreamFirstPainted = false;
+  _aiStreamLastPaint = 0;
+  if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
   _aiStreamPhase = "Thinking...";
   _aiStreamStartedAt = performance.now();
   if (_aiStreamTimer) clearInterval(_aiStreamTimer);
@@ -6003,7 +6277,7 @@ async function sendAiQuestion(overrideText) {
     }
   } finally {
     if (_aiStreamTimer) { clearInterval(_aiStreamTimer); _aiStreamTimer = null; }
-    if (_aiStreamRaf) { cancelAnimationFrame(_aiStreamRaf); _aiStreamRaf = 0; }
+    if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
     _aiStreamAbort = null;
     _aiStreamText = "";
     _aiStreamPhase = "";

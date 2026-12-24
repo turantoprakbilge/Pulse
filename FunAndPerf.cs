@@ -17,9 +17,10 @@ namespace PulseApp
         private static bool _benchRunning = false;
         private static string _benchStatus = "Idle";
         private static Dictionary<string, object> _benchResult = null;
+        private static readonly object _modeLock = new object();
         private static string _turboMode = "normal"; // normal | turbo | quiet
         private static string _savedPowerGuid = null;
-        private static string _savedOverlay = null;
+        private static int? _savedBrightness = null;
 
         private static readonly object _speechLock = new object();
         private static SpeechSynthesizer _synth = null;
@@ -127,63 +128,84 @@ namespace PulseApp
         public static Dictionary<string, object> SetMode(string mode)
         {
             mode = (mode ?? "normal").ToLowerInvariant();
-            var notes = new List<string>();
-            try
+            if (mode != "turbo" && mode != "quiet" && mode != "normal")
+                return new Dictionary<string, object> { { "ok", false }, { "mode", _turboMode }, { "message", "Unknown performance mode: " + mode } };
+
+            lock (_modeLock)
             {
-                if (mode == "turbo")
+                var notes = new List<string>();
+                try
                 {
-                    var plans = (List<Dictionary<string, object>>)Controls.GetPowerPlans()["plans"];
-                    var active = plans.FirstOrDefault(p => (bool)p["active"]);
-                    if (active != null && _savedPowerGuid == null) _savedPowerGuid = active["guid"].ToString();
-                    var best = plans.FirstOrDefault(p => p["name"].ToString().IndexOf("High", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                         p["name"].ToString().IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                         p["name"].ToString().IndexOf("Best", StringComparison.OrdinalIgnoreCase) >= 0);
-                    if (best != null)
+                    if (mode == "turbo")
                     {
-                        Controls.SetPowerPlan(best["guid"].ToString());
-                        notes.Add("Plan: " + best["name"]);
+                        var plans = (List<Dictionary<string, object>>)Controls.GetPowerPlans()["plans"];
+                        var active = plans.FirstOrDefault(p => (bool)p["active"]);
+                        if (active != null && _savedPowerGuid == null) _savedPowerGuid = active["guid"].ToString();
+                        var best = plans.FirstOrDefault(p => p["name"].ToString().IndexOf("High", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                             p["name"].ToString().IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                             p["name"].ToString().IndexOf("Best", StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (best != null)
+                        {
+                            var pr = Controls.SetPowerPlan(best["guid"].ToString());
+                            if (pr.ContainsKey("ok") && (bool)pr["ok"]) notes.Add("Plan: " + best["name"]);
+                        }
+                        if (_savedBrightness.HasValue)
+                        {
+                            var rb = Controls.SetBrightness(_savedBrightness.Value);
+                            if (rb.ContainsKey("ok") && (bool)rb["ok"]) notes.Add("Brightness " + _savedBrightness.Value + "%");
+                            _savedBrightness = null;
+                        }
+                        if (CpuControl.SetOverlayKey("performance")) notes.Add("Windows Mode: Best Performance");
+                        else notes.Add("Windows Mode unchanged");
+                        Controls.SetCaffeine(true, 120);
+                        notes.Add("Keep-Awake 2h");
+                        var opt = Controls.OptimizeMemory();
+                        notes.Add("Freed ~" + opt["freedMb"] + " MB RAM");
+                        _turboMode = "turbo";
+                        return new Dictionary<string, object> { { "ok", true }, { "mode", _turboMode }, { "message", "TURBO MODE ON (" + string.Join(" · ", notes) + ")" } };
                     }
-                    if (_savedOverlay == null) _savedOverlay = CpuControl.GetCurrentOverlayKey();
-                    if (CpuControl.SetOverlayKey("performance")) notes.Add("Windows Mode: Best Performance");
-                    Controls.SetCaffeine(true, 120);
-                    notes.Add("Keep-Awake 2h");
-                    var opt = Controls.OptimizeMemory();
-                    notes.Add("Freed ~" + opt["freedMb"] + " MB RAM");
-                    _turboMode = "turbo";
-                    return new Dictionary<string, object> { { "ok", true }, { "mode", _turboMode }, { "message", "TURBO MODE ON (" + string.Join(" · ", notes) + ")" } };
-                }
-                if (mode == "quiet")
-                {
-                    if (_savedOverlay == null) _savedOverlay = CpuControl.GetCurrentOverlayKey();
-                    if (CpuControl.SetOverlayKey("efficiency")) notes.Add("Windows Mode: Best Efficiency");
+                    if (mode == "quiet")
+                    {
+                        if (CpuControl.SetOverlayKey("efficiency")) notes.Add("Windows Mode: Best Efficiency");
+                        else notes.Add("Windows Mode unchanged");
+                        Controls.SetCaffeine(false, 0);
+                        var curBri = Controls.GetBrightness();
+                        if (!_savedBrightness.HasValue && curBri != null && curBri.ContainsKey("available") && (bool)curBri["available"])
+                        {
+                            int bv = Convert.ToInt32(curBri["brightness"]);
+                            if (bv > 40) _savedBrightness = bv;
+                        }
+                        var b = Controls.SetBrightness(40);
+                        if (b.ContainsKey("ok") && (bool)b["ok"]) notes.Add("Brightness 40%");
+                        var opt = Controls.OptimizeMemory();
+                        notes.Add("Freed ~" + opt["freedMb"] + " MB RAM");
+                        _turboMode = "quiet";
+                        return new Dictionary<string, object> { { "ok", true }, { "mode", _turboMode }, { "message", "QUIET / FOCUS MODE ON (" + string.Join(" · ", notes) + ")" } };
+                    }
+                    // Normal / Balanced
                     Controls.SetCaffeine(false, 0);
-                    var b = Controls.SetBrightness(40);
-                    if (b.ContainsKey("ok") && (bool)b["ok"]) notes.Add("Brightness 40%");
-                    var opt = Controls.OptimizeMemory();
-                    notes.Add("Freed ~" + opt["freedMb"] + " MB RAM");
-                    _turboMode = "quiet";
-                    return new Dictionary<string, object> { { "ok", true }, { "mode", _turboMode }, { "message", "QUIET / FOCUS MODE ON (" + string.Join(" · ", notes) + ")" } };
+                    notes.Add("Keep-Awake off");
+                    if (!string.IsNullOrEmpty(_savedPowerGuid))
+                    {
+                        var pr = Controls.SetPowerPlan(_savedPowerGuid);
+                        if (pr.ContainsKey("ok") && (bool)pr["ok"]) notes.Add("Power plan restored");
+                        _savedPowerGuid = null;
+                    }
+                    if (CpuControl.SetOverlayKey("balanced")) notes.Add("Windows Mode: Balanced");
+                    else notes.Add("Windows Mode unchanged");
+                    if (_savedBrightness.HasValue)
+                    {
+                        var rb = Controls.SetBrightness(_savedBrightness.Value);
+                        if (rb.ContainsKey("ok") && (bool)rb["ok"]) notes.Add("Brightness " + _savedBrightness.Value + "%");
+                        _savedBrightness = null;
+                    }
+                    _turboMode = "normal";
+                    return new Dictionary<string, object> { { "ok", true }, { "mode", _turboMode }, { "message", "BALANCED / NORMAL MODE (" + string.Join(" · ", notes) + ")" } };
                 }
-                // Normal restore
-                Controls.SetCaffeine(false, 0);
-                if (!string.IsNullOrEmpty(_savedPowerGuid))
+                catch (Exception ex)
                 {
-                    Controls.SetPowerPlan(_savedPowerGuid);
-                    _savedPowerGuid = null;
-                    notes.Add("Power plan restored");
+                    return new Dictionary<string, object> { { "ok", false }, { "mode", _turboMode }, { "message", ex.Message } };
                 }
-                if (!string.IsNullOrEmpty(_savedOverlay))
-                {
-                    CpuControl.SetOverlayKey(_savedOverlay);
-                    _savedOverlay = null;
-                    notes.Add("Power mode restored");
-                }
-                _turboMode = "normal";
-                return new Dictionary<string, object> { { "ok", true }, { "mode", _turboMode }, { "message", "Restored Normal mode" + (notes.Count > 0 ? " (" + string.Join(" · ", notes) + ")." : ".") } };
-            }
-            catch (Exception ex)
-            {
-                return new Dictionary<string, object> { { "ok", false }, { "message", ex.Message } };
             }
         }
 

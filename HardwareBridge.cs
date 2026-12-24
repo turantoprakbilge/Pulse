@@ -70,7 +70,12 @@ namespace PulseApp
             public double CpuClockMhz = 0;
             public double GpuClockMhz = 0;
             public double CpuPowerW = 0;
+            public double CpuCoresPowerW = 0;
+            public double DramPowerW = 0;
+            public double PlatformPowerW = 0;
             public double GpuPowerW = 0;
+            public bool GpuPowerIsIntegrated = false;
+            public string GpuHwName = "";
         }
 
         public static void InstallResolver()
@@ -321,11 +326,31 @@ namespace PulseApp
                         }
                         else if (sType == "Power" && val > 0.05 && val < 500)
                         {
-                            if (hwType.IndexOf("Cpu", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                                sName.IndexOf("Package", StringComparison.OrdinalIgnoreCase) >= 0)
-                                snap.CpuPowerW = Math.Round(val, 2);
+                            if (hwType.IndexOf("Cpu", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                if (sName.IndexOf("Package", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    snap.CpuPowerW = Math.Round(val, 2);
+                                else if (sName.IndexOf("Cores", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    snap.CpuCoresPowerW = Math.Round(val, 2);
+                                else if (sName.IndexOf("Memory", StringComparison.OrdinalIgnoreCase) >= 0 || sName.IndexOf("DRAM", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    snap.DramPowerW = Math.Round(val, 2);
+                                else if (sName.IndexOf("Platform", StringComparison.OrdinalIgnoreCase) >= 0 || sName.IndexOf("PSYS", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    snap.PlatformPowerW = Math.Round(val, 2);
+                            }
                             else if (hwType.IndexOf("Gpu", StringComparison.OrdinalIgnoreCase) >= 0)
-                                snap.GpuPowerW = Math.Round(val, 2);
+                            {
+                                bool isInt = hwType.IndexOf("GpuIntel", StringComparison.OrdinalIgnoreCase) >= 0 && hwName.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) < 0;
+                                if (hwType.IndexOf("GpuIntel", StringComparison.OrdinalIgnoreCase) >= 0 && (hwName.IndexOf("140T", StringComparison.OrdinalIgnoreCase) >= 0 || hwName.IndexOf("130T", StringComparison.OrdinalIgnoreCase) >= 0 || hwName.IndexOf("Iris", StringComparison.OrdinalIgnoreCase) >= 0 || hwName.IndexOf("UHD", StringComparison.OrdinalIgnoreCase) >= 0 || hwName.IndexOf("Intel(R) Graphics", StringComparison.OrdinalIgnoreCase) >= 0))
+                                    isInt = true;
+                                if (hwType.IndexOf("GpuAmd", StringComparison.OrdinalIgnoreCase) >= 0 && hwName.IndexOf("Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    isInt = true;
+                                if (val > snap.GpuPowerW)
+                                {
+                                    snap.GpuPowerW = Math.Round(val, 2);
+                                    snap.GpuPowerIsIntegrated = isInt;
+                                    snap.GpuHwName = hwName;
+                                }
+                            }
                         }
                     }
                 }

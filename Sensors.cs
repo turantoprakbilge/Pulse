@@ -65,6 +65,8 @@ namespace PulseApp
             public int Unit;
             public string Name;
             public bool HasPrev;
+            public bool HasReadOnce;
+            public bool EverNonZeroEnergy;
             public ulong PrevEnergy;
             public ulong PrevTime;
             public double LastWatts;
@@ -97,6 +99,7 @@ namespace PulseApp
             public int DeviceCount;
             public string Detail = "No EMI device registered.";
             public List<EmiRailReading> Rails = new List<EmiRailReading>();
+            public List<string> UnsupportedRails = new List<string>();
         }
 
         // ---- Win32 SetupAPI / EMI P/Invoke ----
@@ -306,9 +309,10 @@ namespace PulseApp
             double cpuClockMhz = 0, gpuClockMhz = 0;
 
             // 2a. Built-in self-contained hardware sensor bridge (in-process inside SysDeck.exe — zero external apps!)
+            HardwareBridge.HardwareSnapshot hwSnap = null;
             try
             {
-                var hwSnap = HardwareBridge.Poll();
+                hwSnap = HardwareBridge.Poll();
                 if (hwSnap != null && hwSnap.Available)
                 {
                     cpuClockMhz = hwSnap.CpuClockMhz;
@@ -524,25 +528,108 @@ namespace PulseApp
                 micApp = _micApp;
             }
 
+            double memPct = 0.0;
+            double memTotalGb = 16.0;
+            try
+            {
+                var mem = new Native.MEMORYSTATUSEX();
+                if (Native.GlobalMemoryStatusEx(mem) && mem.ullTotalPhys > 0)
+                {
+                    memTotalGb = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+                    memPct = Math.Max(0.0, Math.Min(100.0, ((double)(mem.ullTotalPhys - mem.ullAvailPhys) / mem.ullTotalPhys) * 100.0));
+                }
+            }
+            catch { }
+
+            int refreshHz = 60;
+            bool isHighRefresh = false;
+            try
+            {
+                var disp = PowerLab.GetDisplayInfo();
+                if (disp != null && disp.ContainsKey("available") && Convert.ToBoolean(disp["available"]))
+                {
+                    refreshHz = Convert.ToInt32(disp["refreshHz"]);
+                    isHighRefresh = disp.ContainsKey("isHighRefresh") && Convert.ToBoolean(disp["isHighRefresh"]);
+                }
+            }
+            catch { }
+
+            double fanRpmTotal = 0.0;
+            double maxFanRpm = 0.0;
+            foreach (var fn in fans)
+            {
+                try
+                {
+                    double rpm = Convert.ToDouble(fn["rpm"]);
+                    if (rpm > 0)
+                    {
+                        fanRpmTotal += rpm;
+                        if (rpm > maxFanRpm) maxFanRpm = rpm;
+                    }
+                }
+                catch { }
+            }
+
             var emi = PollEmiSnapshot();
             if (emi.Status != "ok" || emi.Rails.Count == 0)
             {
                 var wmiEmi = PollEnergyMeterFallback();
                 if (wmiEmi != null && wmiEmi.Rails.Count > 0) emi = wmiEmi;
             }
+            if ((emi.Status != "ok" || emi.Rails.Count == 0) && hwSnap != null && hwSnap.Available)
+            {
+                var lhmEmi = BuildLhmPowerSnapshot(hwSnap);
+                if (lhmEmi != null && lhmEmi.Rails.Count > 0) emi = lhmEmi;
+            }
             var breakdown = BuildPowerBreakdown(
                 emi, hasPower, discharging, dischargeW, sysPowerMeterW,
                 cpuPct, gpuPct, hasGpu, brightnessPct, hasBrightness, diskMBps, netMbps,
-                audioAvail, audioVol, audioMuted, audioPeak, camActive, micActive, camApp, micApp);
+                audioAvail, audioVol, audioMuted, audioPeak, camActive, micActive, camApp, micApp,
+                memPct, memTotalGb, refreshHz, isHighRefresh, fanRpmTotal, maxFanRpm);
+
+            string bdMode = breakdown.ContainsKey("mode") && breakdown["mode"] != null ? breakdown["mode"].ToString() : "estimated_ac";
+            double bdTotalW = breakdown.ContainsKey("totalW") ? Convert.ToDouble(breakdown["totalW"], CultureInfo.InvariantCulture) : 0.0;
+            double bdMeasuredW = breakdown.ContainsKey("measuredW") ? Convert.ToDouble(breakdown["measuredW"], CultureInfo.InvariantCulture) : 0.0;
+
+            double systemWatts;
+            bool systemWattsMeasured;
+            string powerModeLabel;
+            if (hasPower && discharging && dischargeW > 0.05)
+            {
+                systemWatts = dischargeW;
+                systemWattsMeasured = true;
+                powerModeLabel = "DISCHARGING";
+            }
+            else if (sysPowerMeterW > 0.05)
+            {
+                systemWatts = sysPowerMeterW;
+                systemWattsMeasured = true;
+                powerModeLabel = "POWER METER";
+            }
+            else
+            {
+                systemWatts = bdTotalW;
+                systemWattsMeasured = (bdMode == "measured");
+                if (charging && chargeW > 0.05) powerModeLabel = "CHARGING";
+                else if (bdMode == "hybrid") powerModeLabel = "AC · EMI+EST";
+                else if (bdMode == "measured") powerModeLabel = "AC · EMI";
+                else if (bdMode == "calibrating") powerModeLabel = "CALIBRATING";
+                else powerModeLabel = "AC · EST";
+            }
 
             var payload = new Dictionary<string, object>
             {
                 { "hasPower", hasPower },
                 { "powerState", powerState },
+                { "powerModeLabel", powerModeLabel },
                 { "powerOnline", powerOnline },
                 { "charging", charging },
                 { "discharging", discharging },
                 { "watts", Math.Round(watts, 2) },
+                { "batteryWatts", Math.Round(watts, 2) },
+                { "systemWatts", Math.Round(systemWatts, 2) },
+                { "systemWattsMeasured", systemWattsMeasured },
+                { "measuredWatts", Math.Round(bdMeasuredW, 2) },
                 { "chargeW", Math.Round(chargeW, 2) },
                 { "dischargeW", Math.Round(dischargeW, 2) },
                 { "volts", Math.Round(volts, 2) },
@@ -855,7 +942,8 @@ namespace PulseApp
             try
             {
                 var rails = new List<EmiRailReading>();
-                using (var s = new ManagementObjectSearcher("SELECT Name, Power FROM Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter"))
+                var unsupported = new List<string>();
+                using (var s = new ManagementObjectSearcher("SELECT Name, Power, Energy FROM Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter"))
                 using (var col = s.Get())
                 {
                     foreach (ManagementObject o in col)
@@ -865,7 +953,14 @@ namespace PulseApp
                             string name = (o["Name"] ?? "").ToString().Trim();
                             if (string.IsNullOrEmpty(name) || name.Equals("_Total", StringComparison.OrdinalIgnoreCase)) continue;
                             double mw = o["Power"] != null ? Convert.ToDouble(o["Power"]) : 0;
+                            ulong energy = o["Energy"] != null ? Convert.ToUInt64(o["Energy"]) : 0;
                             if (mw < 0 || mw > 500000) continue;
+                            // Skip firmware stub rails whose cumulative energy counter is permanently 0
+                            if (energy == 0 && mw <= 0)
+                            {
+                                unsupported.Add(name);
+                                continue;
+                            }
                             string cat = CategorizeRail(name);
                             rails.Add(new EmiRailReading
                             {
@@ -885,7 +980,8 @@ namespace PulseApp
                         Status = "ok",
                         DeviceCount = 1,
                         Detail = "Windows PowerMeterCounter (RAPL)",
-                        Rails = rails.OrderByDescending(r => r.Watts).ToList()
+                        Rails = rails.OrderByDescending(r => r.Watts).ToList(),
+                        UnsupportedRails = unsupported
                     };
                 }
                 _nextEnergyMeterFallbackRetryUtc = DateTime.UtcNow.AddSeconds(60);
@@ -895,6 +991,34 @@ namespace PulseApp
                 _nextEnergyMeterFallbackRetryUtc = DateTime.UtcNow.AddSeconds(60);
             }
             return null;
+        }
+
+        private static EmiSnapshot BuildLhmPowerSnapshot(HardwareBridge.HardwareSnapshot hw)
+        {
+            if (hw == null || !hw.Available) return null;
+            var rails = new List<EmiRailReading>();
+            if (hw.PlatformPowerW > 0.05)
+                rails.Add(new EmiRailReading { Name = "LHM_PSYS", Category = "system", Color = ColorForCategory("system"), Watts = hw.PlatformPowerW });
+            if (hw.CpuPowerW > 0.05)
+                rails.Add(new EmiRailReading { Name = "LHM_Package0_PKG", Category = "cpu", Color = ColorForCategory("cpu"), Watts = hw.CpuPowerW });
+            if (hw.CpuCoresPowerW > 0.05 && hw.CpuPowerW > 0.05)
+                rails.Add(new EmiRailReading { Name = "LHM_Package0_PP0", Category = "cpu", Color = ColorForCategory("cpu"), Watts = hw.CpuCoresPowerW });
+            if (hw.DramPowerW > 0.05)
+                rails.Add(new EmiRailReading { Name = "LHM_Package0_DRAM", Category = "ram", Color = ColorForCategory("ram"), Watts = hw.DramPowerW });
+            if (hw.GpuPowerW > 0.05)
+            {
+                string gpuName = (hw.GpuPowerIsIntegrated && hw.CpuPowerW > 0.05) ? "LHM_Package0_PP1" : (string.IsNullOrEmpty(hw.GpuHwName) ? "Discrete GPU" : hw.GpuHwName);
+                rails.Add(new EmiRailReading { Name = gpuName, Category = "gpu", Color = ColorForCategory("gpu"), Watts = hw.GpuPowerW });
+            }
+            if (rails.Count == 0) return null;
+            return new EmiSnapshot
+            {
+                Found = true,
+                Status = "ok",
+                DeviceCount = 1,
+                Detail = "Built-in Hardware Sensors (LHM)",
+                Rails = rails.OrderByDescending(r => r.Watts).ToList()
+            };
         }
 
         // ---- Windows EMI (Energy Metering Interface) reader ----
@@ -956,7 +1080,7 @@ namespace PulseApp
 
                     foreach (var ch in dev.Channels)
                     {
-                        if (ch.HasWatts)
+                        if (ch.HasWatts && ch.EverNonZeroEnergy)
                         {
                             string cat = CategorizeRail(ch.Name);
                             rails.Add(new EmiRailReading
@@ -966,6 +1090,10 @@ namespace PulseApp
                                 Color = ColorForCategory(cat),
                                 Watts = Math.Round(ch.LastWatts, 2)
                             });
+                        }
+                        else if (ch.HasReadOnce && !ch.EverNonZeroEnergy)
+                        {
+                            snap.UnsupportedRails.Add(ch.Name);
                         }
                         else if (ch.HasPrev)
                         {
@@ -1148,6 +1276,8 @@ namespace PulseApp
                         var ch = dev.Channels[i];
                         ulong energy = BitConverter.ToUInt64(meas, i * 16);
                         ulong time100ns = BitConverter.ToUInt64(meas, i * 16 + 8);
+                        ch.HasReadOnce = true;
+                        if (energy > 0) ch.EverNonZeroEnergy = true;
 
                         if (ch.HasPrev && time100ns > ch.PrevTime && energy >= ch.PrevEnergy)
                         {
@@ -1155,7 +1285,7 @@ namespace PulseApp
                             double dEnergy = (double)(energy - ch.PrevEnergy);
                             // MeasurementUnit 0 = picowatt-hours (pWh); time is 100-ns ticks
                             // W = (dEnergy_pWh / 1e12) / (dt100ns / 3.6e10) = dEnergy_pWh * 0.036 / dt100ns
-                            if (ch.Unit == 0 && dt100ns >= 100000.0)
+                            if (ch.Unit == 0 && dt100ns >= 100000.0 && ch.EverNonZeroEnergy)
                             {
                                 double w = (dEnergy * 0.036) / dt100ns;
                                 if (!double.IsNaN(w) && !double.IsInfinity(w) && w >= 0.0 && w <= 500.0)
@@ -1163,6 +1293,10 @@ namespace PulseApp
                                     ch.LastWatts = w;
                                     ch.HasWatts = true;
                                 }
+                            }
+                            else if (!ch.EverNonZeroEnergy)
+                            {
+                                ch.HasWatts = false;
                             }
                         }
 
@@ -1271,11 +1405,11 @@ namespace PulseApp
         {
             if (string.IsNullOrEmpty(rawName)) return "Power Rail";
             string n = rawName.ToLowerInvariant();
-            if (n.Contains("rapl_") && n.Contains("_pkg")) return "CPU Package (PKG)";
-            if (n.Contains("rapl_") && n.Contains("_pp0")) return "CPU Cores (PP0)";
-            if (n.Contains("rapl_") && n.Contains("_pp1")) return "Integrated GPU (PP1)";
-            if (n.Contains("rapl_") && n.Contains("_dram")) return "Memory (DRAM)";
-            if (n.Contains("rapl_") && n.Contains("_psys")) return "Platform (PSYS)";
+            if ((n.Contains("rapl_") || n.Contains("lhm_")) && n.Contains("_pkg")) return "CPU Package (PKG)";
+            if ((n.Contains("rapl_") || n.Contains("lhm_")) && n.Contains("_pp0")) return "CPU Cores (PP0)";
+            if ((n.Contains("rapl_") || n.Contains("lhm_")) && n.Contains("_pp1")) return "Integrated GPU (PP1)";
+            if ((n.Contains("rapl_") || n.Contains("lhm_")) && n.Contains("_dram")) return "Memory (DRAM)";
+            if ((n.Contains("rapl_") || n.Contains("lhm_")) && n.Contains("_psys")) return "Platform (PSYS)";
             return rawName;
         }
 
@@ -1299,7 +1433,7 @@ namespace PulseApp
         {
             if (string.IsNullOrEmpty(rawName)) return false;
             string n = rawName.ToLowerInvariant();
-            if (hasPsys && n.Contains("rapl_") && !n.Contains("_psys")) return true;
+            if (hasPsys && (n.Contains("rapl_") || n.Contains("lhm_")) && !n.Contains("_psys")) return true;
             if (n.Contains("_pp0") || n.Contains("_pp1"))
             {
                 string pfx = ExtractRaplPackagePrefix(rawName);
@@ -1312,6 +1446,7 @@ namespace PulseApp
         {
             if (cat == "cpu") return "#38bdf8";
             if (cat == "gpu") return "#818cf8";
+            if (cat == "uncore") return "#2dd4bf";
             if (cat == "npu") return "#c084fc";
             if (cat == "display") return "#fbbf24";
             if (cat == "disk") return "#34d399";
@@ -1319,6 +1454,15 @@ namespace PulseApp
             if (cat == "ram") return "#60a5fa";
             if (cat == "system") return "#fb7185";
             return "#94a3b8";
+        }
+
+        private class EstRailItem
+        {
+            public string Key;
+            public string Label;
+            public string Detail;
+            public double RawW;
+            public string Color;
         }
 
         // ---- Build Hybrid Breakdown Payload ----
@@ -1342,120 +1486,316 @@ namespace PulseApp
             bool camActive,
             bool micActive,
             string camApp,
-            string micApp)
+            string micApp,
+            double memPct,
+            double memTotalGb,
+            int refreshHz,
+            bool isHighRefresh,
+            double fanRpmTotal,
+            double maxFanRpm)
         {
-            var components = new List<Dictionary<string, object>>();
+            var topComponents = new List<Dictionary<string, object>>();
+            var subComponents = new List<Dictionary<string, object>>();
             string mode;
             string sourceLabel;
             string note;
             double totalW;
+            double measuredW = 0.0;
+            double estimatedW = 0.0;
             bool anchored = false;
+            var unsupportedList = (emi.UnsupportedRails ?? new List<string>()).Distinct().ToList();
+            bool dramUnsupported = unsupportedList.Any(u => CategorizeRail(u) == "ram");
+
+            // Shared live peripheral model estimates (used cleanly for unmeasured components on AC & battery)
+            double bri = hasBrightness ? Math.Max(0, Math.Min(100, brightnessPct)) : 55.0;
+            double hzExtra = isHighRefresh ? 0.65 : 0.0;
+            double rawDisplay = 0.55 + 2.8 * Math.Pow(bri / 100.0, 1.4) + hzExtra;
+            string dispDetail = hasBrightness
+                ? (brightnessPct.ToString(CultureInfo.InvariantCulture) + "% bri · " + refreshHz.ToString(CultureInfo.InvariantCulture) + " Hz")
+                : ("Est. bri · " + refreshHz.ToString(CultureInfo.InvariantCulture) + " Hz");
+
+            double ramGbClamped = memTotalGb > 1.0 ? Math.Min(64.0, memTotalGb) : 16.0;
+            double rawRam = 0.45 + 0.025 * ramGbClamped + 0.90 * (Math.Max(0.0, Math.Min(100.0, memPct)) / 100.0);
+            string ramDetail = dramUnsupported
+                ? ("RAPL DRAM=0 · " + Math.Round(memPct, 0).ToString(CultureInfo.InvariantCulture) + "% of " + Math.Round(ramGbClamped, 0).ToString(CultureInfo.InvariantCulture) + "G est.")
+                : ("Est. · " + Math.Round(memPct, 0).ToString(CultureInfo.InvariantCulture) + "% of " + Math.Round(ramGbClamped, 0).ToString(CultureInfo.InvariantCulture) + " GB");
+
+            double rawDisk = 0.15 + Math.Min(3.5, Math.Max(0, diskMBps) * 0.012);
+            double rawNet = 0.20 + Math.Min(2.0, Math.Max(0, netMbps) * 0.008);
+
+            double rawAudio = 0.04;
+            string audioDetail = "No device";
+            if (audioAvail)
+            {
+                if (audioMuted)
+                {
+                    rawAudio = 0.02;
+                    audioDetail = "Muted";
+                }
+                else if (audioPeak >= 0.005)
+                {
+                    double eff = (audioVol / 100.0) * Math.Min(1.0, audioPeak * 1.4);
+                    rawAudio = 0.08 + 2.2 * Math.Pow(eff, 1.3);
+                    audioDetail = "Playing · " + audioVol.ToString(CultureInfo.InvariantCulture) + "% vol";
+                }
+                else
+                {
+                    rawAudio = 0.04;
+                    audioDetail = "Idle · " + audioVol.ToString(CultureInfo.InvariantCulture) + "% vol";
+                }
+            }
+
+            double rawCam = (camActive ? 1.15 : 0.0) + (micActive ? 0.18 : 0.0);
+            string camDetail = "Idle";
+            if (camActive && micActive) camDetail = "Cam + Mic ON";
+            else if (camActive) camDetail = string.IsNullOrEmpty(camApp) ? "Camera ON" : ("Cam: " + camApp);
+            else if (micActive) camDetail = string.IsNullOrEmpty(micApp) ? "Mic ON" : ("Mic: " + micApp);
+
+            double fanW = fanRpmTotal > 0 ? Math.Min(1.5, fanRpmTotal * 0.00018) : 0.0;
+            double rawSys = 1.45 + fanW;
+            string sysDetail = fanRpmTotal > 0
+                ? ("PMIC, VRMs · " + Math.Round(maxFanRpm, 0).ToString(CultureInfo.InvariantCulture) + " RPM")
+                : "PMIC, VRMs & chipset";
 
             if (emi.Status == "ok" && emi.Rails.Count > 0)
             {
-                mode = "measured";
-                sourceLabel = "EMI Hardware Rails";
-
                 // Avoid double-counting nested Intel/AMD RAPL domains (PSYS > PKG > PP0/PP1)
                 bool hasPsys = emi.Rails.Any(r => (r.Name ?? "").IndexOf("_PSYS", StringComparison.OrdinalIgnoreCase) >= 0);
+                double psysW = 0.0;
+                var pkgTotals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                var pkgSubSums = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                var pkgSubCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 var pkgPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                 foreach (var r in emi.Rails)
                 {
-                    if ((r.Name ?? "").IndexOf("_PKG", StringComparison.OrdinalIgnoreCase) >= 0)
+                    string rn = r.Name ?? "";
+                    if (rn.IndexOf("_PSYS", StringComparison.OrdinalIgnoreCase) >= 0) psysW += r.Watts;
+                    if (rn.IndexOf("_PKG", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        string pfx = ExtractRaplPackagePrefix(r.Name);
-                        if (pfx != null) pkgPrefixes.Add(pfx);
+                        string pfx = ExtractRaplPackagePrefix(rn);
+                        if (pfx != null)
+                        {
+                            pkgPrefixes.Add(pfx);
+                            pkgTotals[pfx] = r.Watts;
+                        }
                     }
                 }
 
+                var measuredCats = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 double topLevelSum = 0.0;
                 foreach (var r in emi.Rails)
                 {
-                    if (!IsRaplSubRailOfPackage(r.Name, pkgPrefixes, hasPsys))
+                    string rn = r.Name ?? "";
+                    bool isSub = IsRaplSubRailOfPackage(rn, pkgPrefixes, hasPsys);
+                    if (!isSub)
+                    {
                         topLevelSum += r.Watts;
-                }
-
-                double anchorTotal = (hasPower && discharging && dischargeW > 0.3) ? dischargeW : (sysPowerMeterW > 0 ? sysPowerMeterW : topLevelSum);
-                totalW = Math.Max(topLevelSum, anchorTotal);
-                anchored = totalW > 0;
-
-                foreach (var r in emi.Rails.Take(12))
-                {
-                    bool isSub = IsRaplSubRailOfPackage(r.Name, pkgPrefixes, hasPsys);
-                    double pct = totalW > 0 ? Math.Round((r.Watts / totalW) * 100.0, 1) : 0;
-                    string label = FriendlyRailLabel(r.Name, r.Category);
-                    string detail = isSub ? (r.Name + " · incl. in PKG") : ("Measured · " + r.Name);
-                    components.Add(new Dictionary<string, object>
-                    {
-                        { "key", r.Category },
-                        { "label", label },
-                        { "detail", detail },
-                        { "watts", Math.Round(r.Watts, 2) },
-                        { "sharePct", pct },
-                        { "color", r.Color },
-                        { "measured", true },
-                        { "isSubRail", isSub }
-                    });
-                }
-
-                double remainder = totalW - topLevelSum;
-                if (remainder > 0.25 && hasPower && discharging && dischargeW > 0.3)
-                {
-                    components.Add(new Dictionary<string, object>
-                    {
-                        { "key", "other" },
-                        { "label", "Other / Unmetered" },
-                        { "detail", "Display, board & losses" },
-                        { "watts", Math.Round(remainder, 2) },
-                        { "sharePct", Math.Round((remainder / totalW) * 100.0, 1) },
-                        { "color", "#94a3b8" },
-                        { "measured", false },
-                        { "isSubRail", false }
-                    });
-                }
-
-                note = "Live hardware energy counters from Windows EMI (" + emi.Detail + "). Nested RAPL sub-rails (PP0/PP1) are shown for detail without double-counting.";
-            }
-            else
-            {
-                double bri = hasBrightness ? Math.Max(0, Math.Min(100, brightnessPct)) : 55.0;
-                double rawCpu = 0.6 + 18.0 * Math.Pow(Math.Max(0, cpuPct) / 100.0, 1.3);
-                double rawGpu = 0.15 + 10.0 * Math.Pow(Math.Max(0, gpuPct) / 100.0, 1.25);
-                double rawDisplay = 0.55 + 2.8 * Math.Pow(bri / 100.0, 1.4);
-                double rawDisk = 0.15 + Math.Min(3.5, Math.Max(0, diskMBps) * 0.012);
-                double rawNet = 0.20 + Math.Min(2.0, Math.Max(0, netMbps) * 0.008);
-
-                double rawAudio = 0.04;
-                string audioDetail = "No device";
-                if (audioAvail)
-                {
-                    if (audioMuted)
-                    {
-                        rawAudio = 0.02;
-                        audioDetail = "Muted";
+                        measuredCats.Add(r.Category);
                     }
-                    else if (audioPeak >= 0.005)
+                    else if (rn.IndexOf("_PP0", StringComparison.OrdinalIgnoreCase) >= 0 || rn.IndexOf("_PP1", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        double eff = (audioVol / 100.0) * Math.Min(1.0, audioPeak * 1.4);
-                        rawAudio = 0.08 + 2.2 * Math.Pow(eff, 1.3);
-                        audioDetail = "Playing · " + audioVol.ToString(CultureInfo.InvariantCulture) + "% vol";
+                        string pfx = ExtractRaplPackagePrefix(rn);
+                        if (pfx != null && pkgTotals.ContainsKey(pfx))
+                        {
+                            pkgSubSums[pfx] = (pkgSubSums.ContainsKey(pfx) ? pkgSubSums[pfx] : 0.0) + r.Watts;
+                            pkgSubCounts[pfx] = (pkgSubCounts.ContainsKey(pfx) ? pkgSubCounts[pfx] : 0) + 1;
+                        }
+                    }
+                }
+
+                measuredW = topLevelSum;
+                bool isAnchoredBat = hasPower && discharging && dischargeW > 0.3;
+                bool isAnchoredMeter = !isAnchoredBat && sysPowerMeterW > 0.3;
+                anchored = isAnchoredBat || isAnchoredMeter;
+                double anchorTotal = isAnchoredBat ? dischargeW : (isAnchoredMeter ? sysPowerMeterW : 0.0);
+
+                // Collect missing peripheral estimates so components stay complete & honest
+                var estCandidates = new List<EstRailItem>();
+                if (!hasPsys)
+                {
+                    if (!measuredCats.Contains("display")) estCandidates.Add(new EstRailItem { Key = "display", Label = "Display", Detail = dispDetail, RawW = rawDisplay, Color = "#fbbf24" });
+                    if (!measuredCats.Contains("ram")) estCandidates.Add(new EstRailItem { Key = "ram", Label = "Memory (DRAM)", Detail = ramDetail, RawW = rawRam, Color = "#60a5fa" });
+                    if (!measuredCats.Contains("system")) estCandidates.Add(new EstRailItem { Key = "system", Label = "Board & Fans", Detail = sysDetail, RawW = rawSys, Color = "#fb7185" });
+                    if (!measuredCats.Contains("disk")) estCandidates.Add(new EstRailItem { Key = "disk", Label = "Storage (SSD)", Detail = diskMBps.ToFixed1() + " MB/s", RawW = rawDisk, Color = "#34d399" });
+                    if (!measuredCats.Contains("net")) estCandidates.Add(new EstRailItem { Key = "net", Label = "Network (Wi-Fi)", Detail = netMbps.ToFixed1() + " Mbps", RawW = rawNet, Color = "#2dd4bf" });
+                    if (!measuredCats.Contains("audio")) estCandidates.Add(new EstRailItem { Key = "audio", Label = "Speakers / Audio", Detail = audioDetail, RawW = rawAudio, Color = "#f472b6" });
+                    if (!measuredCats.Contains("camera")) estCandidates.Add(new EstRailItem { Key = "camera", Label = "Camera & Mic", Detail = camDetail, RawW = rawCam, Color = "#fb923c" });
+                }
+                else if (anchored && (anchorTotal - topLevelSum) > 0.25)
+                {
+                    estCandidates.Add(new EstRailItem { Key = "display", Label = "Display & Panel", Detail = dispDetail, RawW = rawDisplay, Color = "#fbbf24" });
+                    estCandidates.Add(new EstRailItem { Key = "audio", Label = "Speakers / Audio", Detail = audioDetail, RawW = rawAudio, Color = "#f472b6" });
+                    estCandidates.Add(new EstRailItem { Key = "camera", Label = "Camera & Mic", Detail = camDetail, RawW = rawCam, Color = "#fb923c" });
+                    estCandidates.Add(new EstRailItem { Key = "system", Label = "Board & Losses", Detail = "Outside PSYS rail", RawW = 0.9, Color = "#fb7185" });
+                }
+
+                double estRawSum = estCandidates.Sum(x => x.RawW);
+                double estScale = 0.0;
+                if (anchored)
+                {
+                    double remainder = anchorTotal - topLevelSum;
+                    if (estCandidates.Count > 0 && remainder > 0.05 && estRawSum > 0)
+                    {
+                        estScale = remainder / estRawSum;
+                        estimatedW = remainder;
+                        totalW = anchorTotal;
                     }
                     else
                     {
-                        rawAudio = 0.04;
-                        audioDetail = "Idle · " + audioVol.ToString(CultureInfo.InvariantCulture) + "% vol";
+                        estScale = 0.0;
+                        estimatedW = 0.0;
+                        totalW = Math.Max(topLevelSum, anchorTotal);
+                    }
+                }
+                else
+                {
+                    if (estCandidates.Count > 0 && estRawSum > 0)
+                    {
+                        estScale = 1.0;
+                        estimatedW = estRawSum;
+                        totalW = topLevelSum + estRawSum;
+                    }
+                    else
+                    {
+                        totalW = topLevelSum;
                     }
                 }
 
-                double rawCam = (camActive ? 1.15 : 0.0) + (micActive ? 0.18 : 0.0);
-                if (rawCam <= 0) rawCam = 0.01;
-                string camDetail = "Idle";
-                if (camActive && micActive) camDetail = "Cam + Mic ON";
-                else if (camActive) camDetail = string.IsNullOrEmpty(camApp) ? "Camera ON" : ("Cam: " + camApp);
-                else if (micActive) camDetail = string.IsNullOrEmpty(micApp) ? "Mic ON" : ("Mic: " + micApp);
+                // 1) Measured top-level rails
+                foreach (var r in emi.Rails.Take(12))
+                {
+                    string rn = r.Name ?? "";
+                    bool isSub = IsRaplSubRailOfPackage(rn, pkgPrefixes, hasPsys);
+                    if (isSub)
+                    {
+                        string pfx = ExtractRaplPackagePrefix(rn);
+                        bool subOfPkg = (rn.IndexOf("_PP0", StringComparison.OrdinalIgnoreCase) >= 0 || rn.IndexOf("_PP1", StringComparison.OrdinalIgnoreCase) >= 0) && pfx != null && pkgTotals.ContainsKey(pfx);
+                        string parentLabel = subOfPkg ? "PKG" : (hasPsys ? "PSYS" : "PKG");
+                        double parentW = subOfPkg ? pkgTotals[pfx] : (hasPsys ? psysW : totalW);
+                        double pkgShare = parentW > 0 ? Math.Round((r.Watts / parentW) * 100.0, 1) : 0.0;
+                        double totShare = totalW > 0 ? Math.Round((r.Watts / totalW) * 100.0, 1) : 0.0;
+                        string detail = rn + " · incl. in " + parentLabel;
+                        subComponents.Add(new Dictionary<string, object>
+                        {
+                            { "key", r.Category },
+                            { "label", FriendlyRailLabel(rn, r.Category) },
+                            { "detail", detail },
+                            { "watts", Math.Round(r.Watts, 2) },
+                            { "sharePct", totShare },
+                            { "pkgSharePct", pkgShare },
+                            { "parentLabel", parentLabel },
+                            { "color", r.Color },
+                            { "measured", true },
+                            { "isSubRail", true },
+                            { "badge", "SUB" }
+                        });
+                    }
+                    else
+                    {
+                        double pct = totalW > 0 ? Math.Round((r.Watts / totalW) * 100.0, 1) : 0;
+                        topComponents.Add(new Dictionary<string, object>
+                        {
+                            { "key", r.Category },
+                            { "label", FriendlyRailLabel(rn, r.Category) },
+                            { "detail", "Measured · " + rn },
+                            { "watts", Math.Round(r.Watts, 2) },
+                            { "sharePct", pct },
+                            { "color", r.Color },
+                            { "measured", true },
+                            { "isSubRail", false },
+                            { "badge", "LIVE" }
+                        });
+                    }
+                }
 
-                double rawSys = 2.05;
-                double rawSum = rawCpu + rawGpu + rawDisplay + rawDisk + rawNet + rawAudio + rawCam + rawSys;
+                // 2) Derived Uncore / SoC / NPU remainder inside each measured PKG rail
+                foreach (var kv in pkgTotals)
+                {
+                    string pfx = kv.Key;
+                    double pkgW = kv.Value;
+                    if (!pkgSubCounts.ContainsKey(pfx) || pkgSubCounts[pfx] == 0) continue;
+                    double subSum = pkgSubSums.ContainsKey(pfx) ? pkgSubSums[pfx] : 0.0;
+                    double uncoreW = pkgW - subSum;
+                    if (uncoreW >= 0.15)
+                    {
+                        double pkgShare = pkgW > 0 ? Math.Round((uncoreW / pkgW) * 100.0, 1) : 0.0;
+                        double totShare = totalW > 0 ? Math.Round((uncoreW / totalW) * 100.0, 1) : 0.0;
+                        subComponents.Add(new Dictionary<string, object>
+                        {
+                            { "key", "uncore" },
+                            { "label", "Uncore / SoC & NPU" },
+                            { "detail", "PKG rest (IO, L3, media, NPU)" },
+                            { "watts", Math.Round(uncoreW, 2) },
+                            { "sharePct", totShare },
+                            { "pkgSharePct", pkgShare },
+                            { "parentLabel", "PKG" },
+                            { "color", ColorForCategory("uncore") },
+                            { "measured", false },
+                            { "isSubRail", true },
+                            { "badge", "DERIVED" }
+                        });
+                    }
+                }
+
+                // 3) Unmeasured peripheral rails (clearly marked EST — never masquerading as hardware-measured!)
+                if (estCandidates.Count > 0 && estScale > 0)
+                {
+                    foreach (var it in estCandidates)
+                    {
+                        double ew = it.RawW * estScale;
+                        topComponents.Add(new Dictionary<string, object>
+                        {
+                            { "key", it.Key },
+                            { "label", it.Label },
+                            { "detail", it.Detail },
+                            { "watts", Math.Round(ew, 2) },
+                            { "sharePct", totalW > 0 ? Math.Round((ew / totalW) * 100.0, 1) : 0 },
+                            { "color", it.Color },
+                            { "measured", false },
+                            { "isSubRail", false },
+                            { "badge", "EST" }
+                        });
+                    }
+                }
+
+                topComponents = topComponents.OrderByDescending(x => Convert.ToDouble(x["watts"], CultureInfo.InvariantCulture)).ToList();
+                subComponents = subComponents.OrderByDescending(x => Convert.ToDouble(x["watts"], CultureInfo.InvariantCulture)).ToList();
+
+                if (estCandidates.Count > 0 && estimatedW > 0.05)
+                {
+                    mode = "hybrid";
+                    sourceLabel = isAnchoredBat ? "EMI + Battery" : (isAnchoredMeter ? "EMI + Meter" : "EMI + Est");
+                }
+                else
+                {
+                    mode = "measured";
+                    sourceLabel = "EMI Hardware Rails";
+                }
+
+                string unsupNote = unsupportedList.Count > 0
+                    ? (" Firmware returned 0 energy for " + string.Join(", ", unsupportedList.ToArray()) + " (estimated instead).")
+                    : "";
+                if (mode == "hybrid")
+                {
+                    note = (isAnchoredBat
+                        ? ("Anchored to live battery discharge (" + totalW.ToFixed1() + " W): " + measuredW.ToFixed1() + " W measured via " + emi.Detail + ", " + estimatedW.ToFixed1() + " W split across unmeasured rails.")
+                        : isAnchoredMeter
+                        ? ("Anchored to system power meter (" + totalW.ToFixed1() + " W): " + measuredW.ToFixed1() + " W measured via " + emi.Detail + ", " + estimatedW.ToFixed1() + " W estimated.")
+                        : (measuredW.ToFixed1() + " W measured live (" + emi.Detail + ") + ~" + estimatedW.ToFixed1() + " W estimated peripherals on AC."))
+                        + unsupNote;
+                }
+                else
+                {
+                    note = "Live hardware energy counters from " + emi.Detail + ". Nested RAPL sub-rails (PP0/PP1) are shown for detail without double-counting." + unsupNote;
+                }
+            }
+            else
+            {
+                double rawCpu = 0.6 + 18.0 * Math.Pow(Math.Max(0, cpuPct) / 100.0, 1.3);
+                double rawGpu = 0.15 + 10.0 * Math.Pow(Math.Max(0, gpuPct) / 100.0, 1.25);
+                double rawCamSafe = rawCam > 0 ? rawCam : 0.0;
+                double rawSum = rawCpu + rawGpu + rawDisplay + rawRam + rawDisk + rawNet + rawAudio + rawCamSafe + rawSys;
 
                 if (emi.Status == "calibrating")
                 {
@@ -1485,30 +1825,34 @@ namespace PulseApp
                     : (sysPowerMeterW > 0.3 ? sysPowerMeterW : rawSum);
                 double scale = rawSum > 0 ? (targetTotal / rawSum) : 1.0;
                 totalW = targetTotal;
+                estimatedW = targetTotal;
 
                 var items = new[]
                 {
-                    new { Key = "cpu", Label = "CPU", Detail = Math.Round(cpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load", W = rawCpu * scale, Color = "#38bdf8" },
-                    new { Key = "display", Label = "Display", Detail = hasBrightness ? (brightnessPct.ToString(CultureInfo.InvariantCulture) + "% brightness") : "Est. brightness", W = rawDisplay * scale, Color = "#fbbf24" },
-                    new { Key = "system", Label = "RAM & Board", Detail = "Memory, PMIC & fans", W = rawSys * scale, Color = "#fb7185" },
-                    new { Key = "gpu", Label = "GPU", Detail = hasGpu ? (Math.Round(gpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load") : "Est. idle", W = rawGpu * scale, Color = "#818cf8" },
-                    new { Key = "audio", Label = "Speakers / Audio", Detail = audioDetail, W = rawAudio * scale, Color = "#f472b6" },
-                    new { Key = "camera", Label = "Camera & Mic", Detail = camDetail, W = rawCam * scale, Color = "#fb923c" },
-                    new { Key = "disk", Label = "Storage (SSD)", Detail = diskMBps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s", W = rawDisk * scale, Color = "#34d399" },
-                    new { Key = "net", Label = "Network (Wi-Fi)", Detail = netMbps.ToString("0.0", CultureInfo.InvariantCulture) + " Mbps", W = rawNet * scale, Color = "#2dd4bf" }
+                    new EstRailItem { Key = "cpu", Label = "CPU", Detail = Math.Round(cpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load", RawW = rawCpu * scale, Color = "#38bdf8" },
+                    new EstRailItem { Key = "display", Label = "Display", Detail = dispDetail, RawW = rawDisplay * scale, Color = "#fbbf24" },
+                    new EstRailItem { Key = "ram", Label = "Memory (DRAM)", Detail = ramDetail, RawW = rawRam * scale, Color = "#60a5fa" },
+                    new EstRailItem { Key = "system", Label = "Board & Fans", Detail = sysDetail, RawW = rawSys * scale, Color = "#fb7185" },
+                    new EstRailItem { Key = "gpu", Label = "GPU", Detail = hasGpu ? (Math.Round(gpuPct, 0).ToString(CultureInfo.InvariantCulture) + "% load") : "Est. idle", RawW = rawGpu * scale, Color = "#818cf8" },
+                    new EstRailItem { Key = "audio", Label = "Speakers / Audio", Detail = audioDetail, RawW = rawAudio * scale, Color = "#f472b6" },
+                    new EstRailItem { Key = "camera", Label = "Camera & Mic", Detail = camDetail, RawW = rawCamSafe * scale, Color = "#fb923c" },
+                    new EstRailItem { Key = "disk", Label = "Storage (SSD)", Detail = diskMBps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s", RawW = rawDisk * scale, Color = "#34d399" },
+                    new EstRailItem { Key = "net", Label = "Network (Wi-Fi)", Detail = netMbps.ToString("0.0", CultureInfo.InvariantCulture) + " Mbps", RawW = rawNet * scale, Color = "#2dd4bf" }
                 };
 
-                foreach (var it in items.OrderByDescending(x => x.W))
+                foreach (var it in items.OrderByDescending(x => x.RawW))
                 {
-                    components.Add(new Dictionary<string, object>
+                    topComponents.Add(new Dictionary<string, object>
                     {
                         { "key", it.Key },
                         { "label", it.Label },
                         { "detail", it.Detail },
-                        { "watts", Math.Round(it.W, 2) },
-                        { "sharePct", totalW > 0 ? Math.Round((it.W / totalW) * 100.0, 1) : 0 },
+                        { "watts", Math.Round(it.RawW, 2) },
+                        { "sharePct", totalW > 0 ? Math.Round((it.RawW / totalW) * 100.0, 1) : 0 },
                         { "color", it.Color },
-                        { "measured", false }
+                        { "measured", false },
+                        { "isSubRail", false },
+                        { "badge", "EST" }
                     });
                 }
 
@@ -1524,17 +1868,24 @@ namespace PulseApp
                     note = "Model estimate only (plugged in — Windows BatteryStatus reports 0 W discharge on AC).";
             }
 
+            var components = new List<Dictionary<string, object>>(topComponents.Count + subComponents.Count);
+            components.AddRange(topComponents);
+            components.AddRange(subComponents);
+
             return new Dictionary<string, object>
             {
                 { "mode", mode },
                 { "sourceLabel", sourceLabel },
                 { "note", note },
                 { "totalW", Math.Round(totalW, 2) },
+                { "measuredW", Math.Round(measuredW, 2) },
+                { "estimatedW", Math.Round(estimatedW, 2) },
                 { "anchored", anchored },
                 { "emiFound", emi.Found },
                 { "emiStatus", emi.Status },
                 { "emiDeviceCount", emi.DeviceCount },
                 { "emiDetail", emi.Detail },
+                { "unsupportedRails", unsupportedList },
                 { "components", components },
                 {
                     "telemetry", new Dictionary<string, object>
@@ -1544,6 +1895,10 @@ namespace PulseApp
                         { "hasGpu", hasGpu },
                         { "brightnessPct", brightnessPct },
                         { "hasBrightness", hasBrightness },
+                        { "refreshHz", refreshHz },
+                        { "isHighRefresh", isHighRefresh },
+                        { "memPct", Math.Round(memPct, 1) },
+                        { "memTotalGb", Math.Round(memTotalGb, 1) },
                         { "diskMBps", Math.Round(diskMBps, 2) },
                         { "netMbps", Math.Round(netMbps, 2) },
                         { "audioAvailable", audioAvail },

@@ -217,17 +217,28 @@ namespace PulseApp
                 if (bd.ContainsKey("components") && bd["components"] is List<Dictionary<string, object>>)
                 {
                     double pp1W = 0.0;
+                    double pp0W = 0.0;
                     foreach (var c in (List<Dictionary<string, object>>)bd["components"])
                     {
                         string k = c.ContainsKey("key") && c["key"] != null ? c["key"].ToString() : "";
                         bool isSub = GetBool(c, "isSubRail", false);
                         double cw = GetDouble(c, "watts", 0.0);
-                        if (k == "gpu" && cw > pp1W) pp1W = cw;
-                        if (isSub) continue;
+                        if (isSub)
+                        {
+                            if (k == "gpu" && cw > pp1W) pp1W = cw;
+                            else if (k == "cpu" && cw > pp0W) pp0W = cw;
+                            continue;
+                        }
                         if (k == "cpu") cpuW += cw;
                         else if (k == "gpu") gpuW += cw;
                     }
-                    if (gpuW <= 0.0 && pp1W > 0.0) gpuW = pp1W;
+                    // Prevent double-counting nested iGPU (PP1) inside CPU Package (PKG)
+                    if (gpuW <= 0.0 && pp1W > 0.0)
+                    {
+                        gpuW = pp1W;
+                        if (cpuW > pp1W) cpuW -= pp1W;
+                        else if (cpuW <= 0.0 && pp0W > 0.0) cpuW = pp0W;
+                    }
                 }
             }
             if (totalW <= 0.0 && hasPower && discharging) totalW = GetDouble(sensors, "watts", 0.0);
@@ -577,10 +588,16 @@ namespace PulseApp
             public bool UsesMic;
         }
 
+        public static Dictionary<string, object> GetDisplayInfo()
+        {
+            return GetDisplayInfoInternal();
+        }
+
         private static Dictionary<string, object> GetDisplayInfoInternal()
         {
-            if (_displayInfo != null && (DateTime.UtcNow - _lastDisplayCheckUtc).TotalSeconds < 10)
-                return _displayInfo;
+            var cached = _displayInfo;
+            if (cached != null && (DateTime.UtcNow - _lastDisplayCheckUtc).TotalSeconds < 10)
+                return cached;
 
             _lastDisplayCheckUtc = DateTime.UtcNow;
             try
