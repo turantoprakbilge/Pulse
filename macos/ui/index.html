@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SysDeck — macOS</title>
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f2eee4, #0d0d0c);
+      --surface: light-dark(#faf7f0, #161614);
+      --surface-alt: light-dark(#e7e1d2, #1f1e1b);
+      --ink: light-dark(#151412, #f4f1ea);
+      --muted: light-dark(#5f5a50, #9d978c);
+      --rule: light-dark(rgba(21,20,18,0.14), rgba(244,241,234,0.14));
+      --accent: #ff4d1c;
+      --ok: #21b86d;
+      --warn: #e39b1c;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+      --font-serif: "New York", Georgia, serif;
+    }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    :root[data-theme="light"] { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 16px 24px; border-bottom: 1px solid var(--rule); border-top: 4px solid var(--accent);
+      background: var(--surface); position: sticky; top: 0; z-index: 10;
+    }
+    .brand h1 { font-family: var(--font-serif); margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
+    .brand .meta { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    button, input {
+      font-family: inherit; font-size: 12.5px; color: var(--ink);
+      border: 1px solid var(--rule); background: var(--surface); border-radius: 7px; padding: 7px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: border-color 0.12s; }
+    button:hover { border-color: var(--accent); }
+    button.active, button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px;
+    }
+    .label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .metric { font-family: var(--font-mono); font-size: 2rem; font-weight: 700; margin: 6px 0 4px; }
+    .sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+    .bar { height: 7px; border-radius: 99px; background: var(--surface-alt); overflow: hidden; margin-top: 10px; }
+    .bar > div { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+    .cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-top: 10px; }
+    .core-box { background: var(--surface-alt); border: 1px solid var(--rule); border-radius: 8px; padding: 7px; font-family: var(--font-mono); font-size: 11px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; margin-top: 10px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+    th { font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    pre {
+      background: var(--surface-alt); border: 1px solid var(--rule); border-radius: 10px;
+      padding: 12px; font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; max-height: 300px; overflow: auto;
+    }
+    #toast {
+      position: fixed; bottom: 18px; right: 20px; background: #141311; color: #faf7f0;
+      padding: 10px 14px; border-radius: 8px; font-family: var(--font-mono); font-size: 12px;
+      border: 1px solid var(--accent); display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>SysDeck</h1>
+      <div class="meta" id="sysMeta">macOS Native Telemetry Instrument</div>
+    </div>
+    <nav>
+      <button class="active" data-tab="deck">Command Deck</button>
+      <button data-tab="procs">Processes</button>
+      <button data-tab="ports">Ports</button>
+      <button data-tab="updates">Updates &amp; Brew</button>
+      <button data-tab="ai">Ask agy</button>
+      <button id="themeBtn" title="Toggle theme">◐</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="tab-deck" class="tab-pane active">
+      <div class="grid">
+        <div class="card">
+          <div class="label">CPU Load</div>
+          <div class="metric" id="cpuVal">—%</div>
+          <div class="sub" id="cpuSub">Load avg: —</div>
+          <div class="bar"><div id="cpuBar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+          <div class="label">Memory</div>
+          <div class="metric" id="memVal">—%</div>
+          <div class="sub" id="memSub">— / — GB</div>
+          <div class="bar"><div id="memBar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+          <div class="label">Storage (/)</div>
+          <div class="metric" id="diskVal">—%</div>
+          <div class="sub" id="diskSub">— GB free</div>
+          <div class="bar"><div id="diskBar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+          <div class="label">Network</div>
+          <div class="metric" id="netVal" style="font-size:1.35rem">↓ 0 / ↑ 0</div>
+          <div class="sub">KB/s (live delta)</div>
+        </div>
+        <div class="card">
+          <div class="label">Battery / Power</div>
+          <div class="metric" id="batVal">—</div>
+          <div class="sub" id="batSub">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Thermal / Uptime</div>
+          <div class="metric" id="thermVal" style="font-size:1.5rem">Nominal</div>
+          <div class="sub" id="upSub">Uptime: —</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="label">Per-Core Utilization</div>
+        <div class="cores" id="coreGrid"></div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="label">Quick Actions</div>
+        <div class="actions">
+          <button class="primary" id="awakeBtn">Keep Awake: OFF</button>
+          <button id="dnsBtn">Flush DNS Cache</button>
+          <button id="amBtn">Open Activity Monitor</button>
+          <button id="copyBtn">Copy System Snapshot</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-procs" class="tab-pane">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="label">Top Processes (CPU)</div>
+          <div style="display:flex;gap:8px">
+            <input id="procFilter" placeholder="Filter by name or PID…" />
+            <button id="refreshProcsBtn">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>PID</th><th>Process</th><th>CPU %</th><th>MEM %</th><th>RSS (MB)</th><th>Action</th></tr></thead>
+          <tbody id="procRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-ports" class="tab-pane">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="label">Listening TCP Ports</div>
+          <button id="refreshPortsBtn">Refresh</button>
+        </div>
+        <table>
+          <thead><tr><th>PID</th><th>Command</th><th>User</th><th>Address</th></tr></thead>
+          <tbody id="portRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-updates" class="tab-pane">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="label">macOS &amp; Homebrew Updates</div>
+          <button class="primary" id="checkUpdBtn">Check Updates</button>
+        </div>
+        <h3 style="font-size:13px;margin:14px 0 6px">softwareupdate -l</h3>
+        <pre id="macUpdOut">Click "Check Updates" to inspect available macOS updates.</pre>
+        <h3 style="font-size:13px;margin:14px 0 6px">Homebrew (outdated)</h3>
+        <pre id="brewUpdOut">Click "Check Updates" to inspect outdated Homebrew packages.</pre>
+      </div>
+    </section>
+
+    <section id="tab-ai" class="tab-pane">
+      <div class="card">
+        <div class="label">Local Antigravity Copilot (agy · gemini-helium-low)</div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="aiInput" style="flex:1" placeholder="Ask about your Mac's CPU, memory, thermal state, or top processes…" />
+          <button class="primary" id="aiSendBtn">Ask</button>
+        </div>
+        <pre id="aiOut" style="margin-top:12px;min-height:180px">Ready. Telemetry context is injected automatically.</pre>
+      </div>
+    </section>
+  </main>
+  <div id="toast"></div>
+
+  <script>
+    const send = (msg) => window.webkit?.messageHandlers?.sysdeck?.postMessage(msg);
+    let lastSnap = null;
+    let lastProcs = [];
+
+    document.querySelectorAll('nav button[data-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('nav button[data-tab]').forEach((x) => x.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        document.getElementById('tab-' + b.dataset.tab).classList.add('active');
+        if (b.dataset.tab === 'procs') send({ action: 'refreshProcesses' });
+        if (b.dataset.tab === 'ports') send({ action: 'refreshPorts' });
+      });
+    });
+
+    document.getElementById('themeBtn').onclick = () => {
+      const root = document.documentElement;
+      const cur = root.getAttribute('data-theme');
+      const isDark = cur === 'dark' || (!cur && matchMedia('(prefers-color-scheme: dark)').matches);
+      root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    };
+    document.getElementById('awakeBtn').onclick = () => send({ action: 'toggleAwake' });
+    document.getElementById('dnsBtn').onclick = () => send({ action: 'flushDns' });
+    document.getElementById('amBtn').onclick = () => send({ action: 'openActivityMonitor' });
+    document.getElementById('copyBtn').onclick = () => {
+      if (!lastSnap) return;
+      navigator.clipboard?.writeText(JSON.stringify(lastSnap, null, 2));
+      showToast('Copied telemetry JSON to clipboard.');
+    };
+    document.getElementById('refreshProcsBtn').onclick = () => send({ action: 'refreshProcesses' });
+    document.getElementById('refreshPortsBtn').onclick = () => send({ action: 'refreshPorts' });
+    document.getElementById('procFilter').oninput = () => renderProcs(lastProcs);
+    document.getElementById('checkUpdBtn').onclick = () => {
+      document.getElementById('macUpdOut').textContent = 'Checking…';
+      document.getElementById('brewUpdOut').textContent = 'Checking…';
+      send({ action: 'checkUpdates' });
+    };
+    document.getElementById('aiSendBtn').onclick = () => {
+      const q = document.getElementById('aiInput').value.trim();
+      if (!q) return;
+      document.getElementById('aiOut').textContent = 'Thinking via local agy…';
+      send({ action: 'askAgy', prompt: q });
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
+
+    function fmtUptime(s) {
+      const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      return `${d}d ${h}h ${m}m`;
+    }
+
+    function renderTelemetry(s) {
+      lastSnap = s;
+      document.getElementById('sysMeta').textContent = `${s.host} · ${s.model} · ${s.chip} (${s.cores} cores)`;
+      document.getElementById('cpuVal').textContent = `${s.cpuTotal.toFixed(1)}%`;
+      document.getElementById('cpuSub').textContent = `Load avg: ${s.loadAvg.join(' / ')}`;
+      document.getElementById('cpuBar').style.width = `${Math.min(100, s.cpuTotal)}%`;
+
+      document.getElementById('memVal').textContent = `${s.memory.pct.toFixed(1)}%`;
+      document.getElementById('memSub').textContent = `${s.memory.usedGb} / ${s.memory.totalGb} GB (A:${s.memory.activeGb} W:${s.memory.wiredGb} C:${s.memory.compressedGb})`;
+      document.getElementById('memBar').style.width = `${Math.min(100, s.memory.pct)}%`;
+
+      document.getElementById('diskVal').textContent = `${s.disk.pct.toFixed(1)}%`;
+      document.getElementById('diskSub').textContent = `${s.disk.freeGb} GB free of ${s.disk.totalGb} GB`;
+      document.getElementById('diskBar').style.width = `${Math.min(100, s.disk.pct)}%`;
+
+      document.getElementById('netVal').textContent = `↓ ${s.network.rxKbps.toFixed(0)} / ↑ ${s.network.txKbps.toFixed(0)}`;
+      if (s.battery.present) {
+        document.getElementById('batVal').textContent = `${s.battery.pct}%`;
+        document.getElementById('batSub').textContent = `${s.battery.state} · ${s.battery.cycles} cycles`;
+      } else {
+        document.getElementById('batVal').textContent = 'AC';
+        document.getElementById('batSub').textContent = s.battery.state;
+      }
+      document.getElementById('thermVal').textContent = s.thermal;
+      document.getElementById('upSub').textContent = `Uptime: ${fmtUptime(s.uptimeSec)}`;
+      document.getElementById('awakeBtn').textContent = `Keep Awake: ${s.keepAwake ? 'ON' : 'OFF'}`;
+
+      const grid = document.getElementById('coreGrid');
+      grid.innerHTML = (s.cpuCores || []).map((v, i) =>
+        `<div class="core-box"><div>C${i}</div><div style="font-weight:700">${v.toFixed(0)}%</div><div class="bar" style="margin-top:4px;height:4px"><div style="width:${Math.min(100,v)}%"></div></div></div>`
+      ).join('');
+    }
+
+    function renderProcs(list) {
+      lastProcs = list || [];
+      const q = document.getElementById('procFilter').value.trim().toLowerCase();
+      const rows = lastProcs.filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.pid).includes(q));
+      document.getElementById('procRows').innerHTML = rows.map((p) =>
+        `<tr><td>${p.pid}</td><td>${p.name.replace(/</g,'&lt;')}</td><td>${p.cpu.toFixed(1)}</td><td>${p.mem.toFixed(1)}</td><td>${p.rssMb}</td><td><button onclick="killProc(${p.pid})">Quit</button></td></tr>`
+      ).join('');
+    }
+    window.killProc = (pid) => send({ action: 'killProcess', pid, force: false });
+
+    function renderPorts(list) {
+      document.getElementById('portRows').innerHTML = (list || []).map((p) =>
+        `<tr><td>${p.pid}</td><td>${p.cmd.replace(/</g,'&lt;')}</td><td>${p.user.replace(/</g,'&lt;')}</td><td>${p.address.replace(/</g,'&lt;')}</td></tr>`
+      ).join('');
+    }
+
+    window.sysdeckReceive = ({ event, payload }) => {
+      if (event === 'telemetry') renderTelemetry(payload);
+      else if (event === 'processes') renderProcs(payload);
+      else if (event === 'ports') renderPorts(payload);
+      else if (event === 'updates') {
+        document.getElementById('macUpdOut').textContent = payload.macos || 'No macOS updates.';
+        document.getElementById('brewUpdOut').textContent = payload.brew || 'No Homebrew updates.';
+      } else if (event === 'aiReply') {
+        document.getElementById('aiOut').textContent = payload;
+      } else if (event === 'toast') showToast(payload);
+    };
+
+    send({ action: 'init' });
+  </script>
+</body>
+</html>

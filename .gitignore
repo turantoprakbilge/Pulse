@@ -1,5 +1,6 @@
 # Build outputs & backups
 SysDeck.exe
+release-mac/
 *.exe.orig
 *.exe.prev
 *.pdb

@@ -994,33 +994,69 @@
     pointer-events: none;
   }
   .ai-drawer.drag-over .ai-drop-overlay { display: flex; }
-  .ai-md { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
-  .ai-md a { color: #ff4d1c; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; }
-  .ai-md hr { border: none; border-top: 1px solid var(--rule-soft); margin: 8px 0; }
-  .ai-md img { max-width: 100%; max-height: 280px; object-fit: contain; display: block; margin: 6px 0; border: 1px solid var(--rule-soft); cursor: zoom-in; background: rgba(0,0,0,0.08); }
-  .ai-md pre { background: #111110; color: #f4f1ea; padding: 9px 11px; overflow-x: auto; font-family: var(--mono); font-size: 11px; line-height: 1.48; margin: 0; }
-  .ai-md .ai-code-wrap { margin: 7px 0; border: 1px solid #2e2c28; overflow: hidden; }
-  .ai-md .ai-code-bar { display: flex; justify-content: space-between; align-items: center; background: #1a1917; border-bottom: 1px solid #2e2c28; padding: 4px 9px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #9e988c; }
-  .ai-md .ai-code-bar button { background: none; border: none; color: #9e988c; font-family: var(--mono); font-size: 9px; cursor: pointer; }
-  .ai-md .ai-code-bar button:hover { color: #ff4d1c; }
-  .ai-md pre code { background: none; color: inherit; padding: 0; }
-  .ai-md ol { margin: 5px 0 5px 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.45; color: var(--ink-secondary); }
-  .ai-md ol li { display: list-item; }
-  .ai-md ol li::before { content: none; }
-  .ai-md blockquote { border-left: 2px solid #ff4d1c; padding-left: 9px; margin: 6px 0; font-style: italic; color: var(--ink-secondary); }
-  .ai-md .ai-table-wrap { overflow: auto; max-width: 100%; max-height: min(360px, 60vh); margin: 6px 0; border: 1px solid var(--rule-soft); }
+  .ai-md { min-width: 0; overflow-wrap: anywhere; word-break: break-word; color: var(--ink-secondary); }
+  .ai-md > :first-child { margin-top: 0; }
+  .ai-md > :last-child { margin-bottom: 0; }
+  .ai-md a { color: var(--accent, #ff4d1c); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; }
+  .ai-md a:hover { opacity: 0.85; }
+  .ai-md .ai-stream-link { color: var(--accent, #ff4d1c); border-bottom: 1px dotted var(--accent, #ff4d1c); opacity: 0.9; }
+  .ai-md .ai-stream-img { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 9.5px; color: var(--ink-muted); border: 1px dashed var(--rule-soft); background: var(--surface-alt); padding: 2px 6px; margin: 2px 0; }
+  .ai-md hr { border: none; border-top: 1px solid var(--rule-soft); margin: 10px 0; }
+  .ai-md img { max-width: 100%; max-height: 280px; object-fit: contain; display: block; margin: 7px 0; border: 1px solid var(--rule-soft); cursor: zoom-in; background: rgba(0,0,0,0.08); }
+  .ai-md pre { background: var(--pre-bg, #111110); color: var(--pre-ink, #f4f1ea); padding: 9px 11px; overflow-x: auto; font-family: var(--mono); font-size: 11px; line-height: 1.5; margin: 0; white-space: pre; word-break: normal; overflow-wrap: normal; tab-size: 2; }
+  .ai-md .ai-code-wrap { margin: 8px 0; border: 1px solid #2e2c28; overflow: hidden; background: var(--pre-bg, #111110); }
+  .ai-md .ai-code-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #1a1917; border-bottom: 1px solid #2e2c28; padding: 4px 9px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #9e988c; }
+  .ai-md .ai-code-lang { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ai-md .ai-code-live { width: 5px; height: 5px; border-radius: 50%; background: var(--accent, #ff4d1c); animation: ledBlink 0.9s steps(2, start) infinite; flex-shrink: 0; display: none; }
+  .ai-md .ai-code-wrap.streaming .ai-code-live { display: inline-block; }
+  .ai-md .ai-code-bar button { background: none; border: 1px solid transparent; padding: 1px 5px; color: #b8b2a6; font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; cursor: pointer; flex-shrink: 0; }
+  .ai-md .ai-code-bar button:hover { color: var(--accent, #ff4d1c); border-color: #3a3731; }
+  .ai-md .ai-code-bar button.copied, .ai-meta-btn.copied { color: #10b981 !important; border-color: rgba(16,185,129,0.5) !important; }
+  .ai-md pre code { background: none; border: none; color: inherit; padding: 0; font-size: inherit; white-space: pre; word-break: normal; overflow-wrap: normal; }
+  .ai-md p { font-size: 12.5px; line-height: 1.54; margin: 5px 0; color: var(--ink-secondary); }
+  .ai-md h1, .ai-md h2, .ai-md h3, .ai-md h4, .ai-md h5, .ai-md h6 { margin: 11px 0 4px; line-height: 1.3; letter-spacing: -0.01em; color: var(--ink); font-weight: 700; }
+  .ai-md h1 { font-family: var(--serif); font-size: 15.5px; border-bottom: 1px solid var(--rule-soft); padding-bottom: 3px; }
+  .ai-md h2 { font-family: var(--serif); font-size: 14px; color: var(--ink); }
+  .ai-md h3 { font-size: 12.8px; color: var(--accent, #ff4d1c); }
+  .ai-md h4 { font-size: 12px; color: var(--accent, #ff4d1c); }
+  .ai-md h5, .ai-md h6 { font-family: var(--mono); font-size: 10.2px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
+  .ai-md ul, .ai-md ol { margin: 5px 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; font-size: 12.2px; line-height: 1.48; color: var(--ink-secondary); }
+  .ai-md ul { list-style: none; padding-left: 0; }
+  .ai-md ul > li { position: relative; display: block; padding-left: 13px; }
+  .ai-md ul > li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 4px; height: 4px; background: var(--accent, #ff4d1c); }
+  .ai-md ul ul > li::before { background: transparent; border: 1px solid var(--accent, #ff4d1c); }
+  .ai-md ol { list-style: decimal; padding-left: 20px; }
+  .ai-md ol > li { display: list-item; padding-left: 2px; }
+  .ai-md ol > li::before { content: none; }
+  .ai-md li > ul, .ai-md li > ol { margin-top: 3px; margin-bottom: 2px; margin-left: 6px; }
+  .ai-md li.ai-task-item { padding-left: 0; display: block; }
+  .ai-md li.ai-task-item::before { content: none; }
+  .ai-md .ai-task-row { display: inline-flex; align-items: flex-start; gap: 6px; }
+  .ai-md .ai-task-box { display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; margin-top: 3px; flex-shrink: 0; border: 1px solid var(--rule); background: var(--bg); font-family: var(--mono); font-size: 8.5px; font-weight: 800; line-height: 1; color: var(--accent-ink, #faf7f0); }
+  .ai-md .ai-task-box.checked { background: var(--emerald); border-color: var(--emerald); color: #0e0e0d; }
+  .ai-md li.ai-task-item.done > .ai-task-row > .ai-li-text { text-decoration: line-through; color: var(--ink-muted); }
+  .ai-md li > .ai-li-text, .ai-md .ai-task-row > .ai-li-text { display: inline; }
+  .ai-md blockquote { border-left: 2.5px solid var(--accent, #ff4d1c); background: var(--tint-subtle); padding: 5px 10px; margin: 7px 0; color: var(--ink-secondary); }
+  .ai-md blockquote > :first-child { margin-top: 0; }
+  .ai-md blockquote > :last-child { margin-bottom: 0; }
+  .ai-md blockquote p { font-style: italic; }
+  .ai-md .ai-table-wrap { overflow: auto; max-width: 100%; max-height: min(360px, 60vh); margin: 7px 0; border: 1px solid var(--rule-soft); background: var(--surface); }
   .ai-md table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; }
   .ai-md thead { position: sticky; top: 0; z-index: 1; }
-  .ai-md th { text-align: left; background: var(--surface-alt); font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; padding: 5px 7px; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
-  .ai-md td { padding: 5px 7px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; overflow-wrap: anywhere; }
+  .ai-md th { text-align: left; background: var(--surface-alt); color: var(--ink); font-family: var(--mono); font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 5px 8px; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+  .ai-md td { padding: 5px 8px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; overflow-wrap: anywhere; word-break: break-word; color: var(--ink-secondary); }
   .ai-md td code { font-size: 9.5px; }
   .ai-md tbody tr:last-child td { border-bottom: none; }
+  .ai-md code { font-family: var(--mono); font-size: 10.6px; background: var(--surface-alt); border: 1px solid var(--rule-faint); color: var(--ink); padding: 0.5px 4px; }
+  .ai-md strong { color: var(--ink); font-weight: 700; }
+  .ai-md em { font-style: italic; }
+  .ai-md del { text-decoration: line-through; color: var(--ink-muted); }
   .ai-phase { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10px; color: var(--emerald); padding: 2px 0; }
-  .ai-stream-plain { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.2px; line-height: 1.5; color: var(--ink-secondary); }
-  .ai-stream-cursor::after { content: "▍"; color: #ff4d1c; margin-left: 2px; animation: ledBlink 0.9s steps(2, start) infinite; }
-  .ai-sources { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--rule-soft); }
+  .ai-phase-inline { color: var(--emerald); font-size: 8.5px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ai-cursor-host::after { content: "▍"; color: var(--accent, #ff4d1c); margin-left: 1px; font-style: normal; font-weight: 400; animation: ledBlink 0.85s steps(2, start) infinite; }
+  .ai-sources { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rule-soft); }
   .ai-src-pill { border: 1px solid var(--rule-soft); padding: 2px 6px; font-family: var(--mono); font-size: 9px; color: var(--ink-muted); text-decoration: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ai-src-pill:hover { border-color: #ff4d1c; color: #ff4d1c; }
+  .ai-src-pill:hover { border-color: var(--accent, #ff4d1c); color: var(--accent, #ff4d1c); }
   .ai-attach-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .ai-attach-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-soft); background: var(--surface-alt); padding: 3px 20px 3px 5px; font-family: var(--mono); font-size: 9.5px; max-width: 185px; }
   .ai-attach-chip img { width: 26px; height: 26px; object-fit: cover; border-radius: 2px; }
@@ -1055,11 +1091,20 @@
     font-family: var(--mono); font-size: 10px; font-weight: 600;
     padding: 4px 8px; outline: none; cursor: pointer;
   }
-  .ai-model-sel:focus { border-color: #ff4d1c; }
+  .ai-model-sel:focus { border-color: var(--accent, #ff4d1c); }
   .ai-model-sel option { background: #171614; color: #f4f1ea; }
+  .ai-body-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .ai-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; }
-  .ai-intro { border-left: 3px solid #ff4d1c; background: var(--accent-glow); padding: 9px 12px; }
-  .ai-intro-title { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ff4d1c; }
+  .ai-jump-btn {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 6;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--accent, #ff4d1c);
+    padding: 4px 11px; font-family: var(--mono); font-size: 9px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+  }
+  .ai-jump-btn:hover { background: var(--accent, #ff4d1c); color: var(--accent-ink, #faf7f0); }
+  .ai-intro { border-left: 3px solid var(--accent, #ff4d1c); background: var(--accent-glow); padding: 9px 12px; }
+  .ai-intro-title { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent, #ff4d1c); }
   .ai-intro p { font-size: 12px; color: var(--ink-secondary); margin-top: 4px; line-height: 1.45; }
   .ai-quick-label { font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 6px; }
   .ai-quick-btn {
@@ -1068,19 +1113,16 @@
     font-family: var(--sans); font-size: 12px; font-weight: 600; cursor: pointer;
     transition: border-color 110ms ease, background 110ms ease;
   }
-  .ai-quick-btn:hover { border-color: #ff4d1c; background: var(--surface-hover); }
+  .ai-quick-btn:hover { border-color: var(--accent, #ff4d1c); background: var(--surface-hover); }
   .ai-msg-user { margin-left: 24px; border: 1px solid var(--rule); background: var(--surface); padding: 8px 11px; font-size: 12.5px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
-  .ai-msg-bot { margin-right: 8px; border: 1px solid var(--rule-soft); border-left: 3px solid #ff4d1c; background: var(--surface); padding: 9px 12px; min-width: 0; overflow: hidden; }
-  .ai-msg-meta { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 5px; }
-  .ai-md p { font-size: 12.5px; line-height: 1.48; margin: 4px 0; color: var(--ink-secondary); }
-  .ai-md ul { list-style: none; margin: 5px 0; display: flex; flex-direction: column; gap: 4px; }
-  .ai-md li { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; color: var(--ink-secondary); }
-  .ai-md li::before { content: ""; width: 4px; height: 4px; background: #ff4d1c; margin-top: 7px; flex-shrink: 0; }
-  .ai-md h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.01em; color: #ff4d1c; margin-top: 8px; }
-  .ai-md code { font-family: var(--mono); font-size: 10.5px; background: var(--surface-alt); color: var(--ink); padding: 1px 4px; }
-  .ai-md strong { color: var(--ink); font-weight: 700; }
+  .ai-msg-user-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ai-msg-bot { margin-right: 8px; border: 1px solid var(--rule-soft); border-left: 3px solid var(--accent, #ff4d1c); background: var(--surface); padding: 9px 12px; min-width: 0; overflow: hidden; }
+  .ai-msg-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 6px; }
+  .ai-msg-meta-left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent, #ff4d1c); font-weight: 700; }
+  .ai-msg-meta-right { display: flex; gap: 7px; align-items: center; flex-shrink: 0; }
   .ai-loading { display: flex; align-items: center; gap: 9px; border: 1px solid var(--rule-soft); border-left: 3px solid #10b981; background: var(--surface); padding: 9px 12px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-secondary); }
-  .ai-error { border: 1px solid var(--rose); background: var(--rose-bg); padding: 9px 11px; font-family: var(--mono); font-size: 10.5px; color: var(--rose); }
+  .ai-error { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; border: 1px solid var(--rose); background: var(--rose-bg); padding: 9px 11px; font-family: var(--mono); font-size: 10.5px; color: var(--rose); overflow-wrap: anywhere; }
+  .ai-error-text { flex: 1; min-width: 0; white-space: pre-wrap; }
   .ai-composer { border-top: 1px solid var(--rule); background: var(--surface); padding: 11px 13px; }
   .ai-input-row { display: flex; align-items: flex-end; gap: 8px; }
   .ai-input {
@@ -1110,6 +1152,8 @@
   body.nav-compact .nav-search-wrap,
   body.nav-compact #btnElevate { display: none; }
   body.nav-compact .nav-btn, body.nav-compact .cmd-trigger { justify-content: center; padding: 9px 6px; }
+  body.nav-compact .quit-label { display: none; }
+  body.nav-compact .quit-icon { display: inline !important; }
 
   @media (max-width: 1120px) {
     .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1124,6 +1168,8 @@
     .brand { justify-content: center; }
     .brand-text, .nav-label, .nav-idx, .nav-key, .nav-badge, .nav-group-label, .host-pill, .cmd-trigger span, .theme-row, .nav-search-wrap { display: none; }
     .nav-btn, .cmd-trigger { justify-content: center; }
+    .quit-label { display: none; }
+    .quit-icon { display: inline !important; }
     #powerFlowWrap,
     #simGridWrap,
     .st-grid-wrap { grid-template-columns: 1fr !important; }
@@ -1151,6 +1197,67 @@
   }
   #topAppsTable { overflow-x: auto; max-width: 100%; }
   .el-app-row { min-width: 580px; }
+
+  /* SysDeck Precision Oscilloscope, Thermal Aura & Tactile Sheen */
+  @keyframes sysViewEnter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .tab.active { animation: sysViewEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  }
+  .hw-deck { transition: border-color 180ms ease; }
+  .hw-deck:hover { border-color: #3f3c36; }
+  .sys-scope-panel {
+    margin-top: 10px;
+    background: #090908;
+    border: 1px solid #292724;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .sys-scope-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sys-scope-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #b7b1a6;
+  }
+  .sys-scope-legend i {
+    display: inline-block;
+    width: 10px;
+    height: 2.5px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .sys-thermal-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: filter 140ms ease;
+  }
+  .sys-thermal-pill:hover { filter: brightness(1.15); }
+  .sys-thermal-pill.warm { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.14); color: #fbbf24; }
+  .sys-thermal-pill.hot { border-color: rgba(255, 87, 34, 0.7); background: rgba(255, 87, 34, 0.18); color: #ff7a52; }
+  .sys-thermal-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+  .sys-scope-svg { width: 100%; height: 64px; display: block; overflow: visible; }
+  .sys-scope-grid line { stroke: rgba(244, 241, 234, 0.08); stroke-width: 1; stroke-dasharray: 2 4; }
+  .sys-scope-trace { fill: none; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
 </style>
 </head>
 <body>
@@ -1265,7 +1372,7 @@
       </div>
 
       <button class="btn btn-amber btn-sm" id="btnElevate" style="width:100%;justify-content:center;" onclick="elevateApp()">Elevate / Admin</button>
-      <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;" onclick="quitApp()">Quit SysDeck</button>
+      <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;" onclick="quitApp()" title="Quit SysDeck" aria-label="Quit SysDeck"><span class="quit-icon" style="display:none;font-size:13px;" aria-hidden="true">⏻</span><span class="quit-label">Quit SysDeck</span></button>
     </div>
   </aside>
 
@@ -1378,6 +1485,32 @@
             <div style="margin-bottom:4px;">
               <div class="hw-sub" style="margin-bottom:6px;letter-spacing:0.14em;">Per-Core CPU Load Matrix</div>
               <div class="core-grid" id="coreGrid"></div>
+            </div>
+
+            <!-- Live 3-Channel Hardware Sparkline Oscilloscope & Thermal Aura -->
+            <div class="sys-scope-panel" aria-label="Live 3-channel hardware oscilloscope">
+              <div class="sys-scope-head">
+                <div class="sys-scope-legend">
+                  <span><i style="background:#ff5722"></i>CPU <strong id="scopeCpuVal" style="color:#f4f1ea">0%</strong></span>
+                  <span><i style="background:#60a5fa"></i>RAM <strong id="scopeRamVal" style="color:#f4f1ea">0%</strong></span>
+                  <span><i style="background:#10b981"></i>PWR <strong id="scopeWVal" style="color:#f4f1ea">— W</strong></span>
+                </div>
+                <button type="button" class="sys-thermal-pill" id="thermalAuraPill" onclick="askAgy('Diagnose my current laptop thermals, CPU/RAM/wattage trace, and active background load. Give 3 concise recommendations.')" title="Click to diagnose thermals with AI">
+                  <span class="sys-thermal-dot"></span>
+                  <span id="thermalAuraText">COOL · —</span>
+                  <span style="opacity:.8">✦</span>
+                </button>
+              </div>
+              <svg class="sys-scope-svg" viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="Rolling CPU, RAM and Power traces">
+                <g class="sys-scope-grid">
+                  <line x1="0" y1="16" x2="600" y2="16"></line>
+                  <line x1="0" y1="32" x2="600" y2="32"></line>
+                  <line x1="0" y1="48" x2="600" y2="48"></line>
+                </g>
+                <polyline id="scopeRamLine" class="sys-scope-trace" stroke="#60a5fa" stroke-opacity="0.82" points=""></polyline>
+                <polyline id="scopeWLine" class="sys-scope-trace" stroke="#10b981" stroke-opacity="0.9" points=""></polyline>
+                <polyline id="scopeCpuLine" class="sys-scope-trace" stroke="#ff5722" points=""></polyline>
+              </svg>
             </div>
 
             <!-- Kernel & Commit Strip along Deck Floor -->
@@ -2495,7 +2628,10 @@
         <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
       </select>
     </div>
-    <div class="ai-body" id="aiBody"></div>
+    <div class="ai-body-wrap">
+      <div class="ai-body" id="aiBody"></div>
+      <button type="button" class="ai-jump-btn" id="aiJumpBtn" onclick="scrollAiToBottom(true)" style="display:none;">↓ Jump to latest</button>
+    </div>
     <form class="ai-composer" onsubmit="event.preventDefault();sendAiQuestion();">
       <div id="aiAttachStrip" class="ai-attach-strip" style="display:none;"></div>
       <div class="ai-input-row">
@@ -3041,6 +3177,39 @@ document.addEventListener("DOMContentLoaded", () => {
   const ct = document.querySelector(".content");
   if (ct) ct.addEventListener("scroll", () => { lastScrollAt = performance.now(); }, { passive: true });
 });
+function updateSysOscilloscope(m, sn, ew) {
+  const cpuLine = $id("scopeCpuLine");
+  const ramLine = $id("scopeRamLine");
+  const wLine = $id("scopeWLine");
+  if (!cpuLine || !ramLine || !wLine) return;
+  const toPts = (arr, maxV) => {
+    const n = arr.length;
+    if (n < 2) return "";
+    const step = 600 / (n - 1);
+    return arr.map((v, i) => {
+      const val = Math.max(0, Math.min(maxV, Number(v) || 0));
+      const y = 60 - (val / Math.max(1, maxV)) * 54;
+      return `${(i * step).toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+  };
+  const maxW = Math.max(60, ...wattHist.map((v) => Number(v) || 0)) * 1.15;
+  cpuLine.setAttribute("points", toPts(cpuHist, 100));
+  ramLine.setAttribute("points", toPts(ramHist, 100));
+  wLine.setAttribute("points", toPts(wattHist, maxW));
+  const cVal = $id("scopeCpuVal"); if (cVal) cVal.textContent = `${Math.round(m.cpuPct || 0)}%`;
+  const rVal = $id("scopeRamVal"); if (rVal) rVal.textContent = `${Math.round(m.memPct || 0)}%`;
+  const wVal = $id("scopeWVal"); if (wVal) wVal.textContent = ew && ew.w > 0 ? `${ew.w.toFixed(1)} W` : "— W";
+  const pill = $id("thermalAuraPill");
+  const txt = $id("thermalAuraText");
+  if (pill && txt) {
+    const t = sn && sn.hasTemps && sn.maxTempC > 0 ? Number(sn.maxTempC) : 0;
+    const cls = t >= 82 ? "hot" : t >= 68 ? "warm" : "";
+    const lbl = t >= 82 ? `HOT · ${t.toFixed(0)}°C` : t >= 68 ? `WARM · ${t.toFixed(0)}°C` : t > 0 ? `COOL · ${t.toFixed(0)}°C` : `COOL · ${Math.round(m.cpuPct || 0)}% LOAD`;
+    pill.className = `sys-thermal-pill${cls ? " " + cls : ""}`;
+    txt.textContent = lbl;
+  }
+}
+
 async function pollMetrics() {
   if (document.hidden || (performance.now() - lastScrollAt < 350)) return;
   try {
@@ -3073,6 +3242,7 @@ async function pollMetrics() {
     window._liveTemp = sn.maxTempC || -1;
     wattHist.push(ew.w); wattHist.shift();
     tempHist.push(sn.hasTemps ? sn.maxTempC : 0); tempHist.shift();
+    updateSysOscilloscope(m, sn, ew);
 
     const bd = sn.powerBreakdown || null;
     window._lastBreakdown = bd;
@@ -5677,9 +5847,13 @@ let _aiStreamStartedAt = 0;
 let _aiStreamPhase = "";
 let _aiStreamText = "";
 let _aiStreamFlushTimer = 0;
+let _aiStreamRaf = 0;
 let _aiStreamLastPaint = 0;
 let _aiStreamFirstPainted = false;
 let _aiStreamCancelled = false;
+let _aiStickToBottom = true;
+let _aiScrollWired = false;
+let _aiLastAttempt = null;
 
 function warmAiEngine(force) {
   if (_aiAvailable === false || _aiLoading) return;
@@ -5719,9 +5893,49 @@ function openAiLightbox(src, title) {
   if (dl) { dl.href = src; dl.download = (title || "image.png").replace(/[^a-zA-Z0-9._-]/g, "_"); }
   if (!dlg.open) dlg.showModal();
 }
-function copyAiCode(idx) {
-  const code = _aiCodeStore[idx] || "";
-  navigator.clipboard.writeText(code).then(() => toast("Copied code!")).catch(() => {});
+function aiCopyText(text, btn, okMsg) {
+  const flash = () => {
+    if (btn) {
+      const prev = btn.dataset.origLabel || btn.textContent;
+      btn.dataset.origLabel = prev;
+      btn.textContent = "COPIED";
+      btn.classList.add("copied");
+      clearTimeout(btn._cpTimer);
+      btn._cpTimer = setTimeout(() => {
+        btn.textContent = btn.dataset.origLabel || "COPY";
+        btn.classList.remove("copied");
+      }, 1300);
+    }
+    if (okMsg) toast(okMsg);
+  };
+  const fallbackCopy = () => {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      if (ok) flash();
+    } catch {}
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(flash).catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+function copyAiCode(btn) {
+  const wrap = btn && btn.closest ? btn.closest(".ai-code-wrap") : null;
+  const codeEl = wrap ? wrap.querySelector("pre > code") : null;
+  if (codeEl) {
+    aiCopyText(codeEl.textContent || "", btn, "Copied code!");
+    return;
+  }
+  const idx = typeof btn === "number" ? btn : -1;
+  if (idx >= 0 && _aiCodeStore[idx] != null) aiCopyText(_aiCodeStore[idx], null, "Copied code!");
 }
 function renderAiAttachStrip() {
   const strip = document.getElementById("aiAttachStrip");
@@ -5821,17 +6035,33 @@ async function loadAiModels() {
   } catch {}
 }
 
-function aiSafeUrl(u) {
-  const s = String(u || "").trim();
-  if (/^https?:\/\//i.test(s) || /^\/api\/ai\/media\//i.test(s)) return s;
+function aiSafeUrl(u, opts) {
+  const s = String(u || "").replace(/[\u0000-\u001F\u007F]+/g, "").trim();
+  if (!s || /\s/.test(s)) return "";
+  if (/^\/api\/ai\/media\/[A-Za-z0-9._-]+(?:\?[^\s#]*)?$/i.test(s)) return s;
+  const allowMailto = !(opts && opts.image);
+  if (/^https?:\/\/[A-Za-z0-9]/i.test(s)) {
+    try {
+      const parsed = new URL(s);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return s;
+    } catch { return ""; }
+  }
+  if (allowMailto && /^mailto:[^\s<>")]+$/i.test(s)) {
+    try {
+      const parsed = new URL(s);
+      if (parsed.protocol === "mailto:") return s;
+    } catch { return ""; }
+  }
   return "";
 }
-function aiRenderLabel(text) {
-  return esc(String(text || ""))
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>");
-}
+let _aiWordRe = null;
+try { _aiWordRe = new RegExp("[\\p{L}\\p{N}_]", "u"); } catch { _aiWordRe = /[A-Za-z0-9_\u00C0-\u024F\u011E\u011F\u0130\u0131\u015E\u015F]/; }
+function aiIsWordChar(ch) { return !!ch && _aiWordRe.test(ch); }
+function aiIsDigitChar(ch) { return !!ch && ch >= "0" && ch <= "9"; }
+function aiIsSpaceChar(ch) { return !ch || /\s/.test(ch); }
+function aiIsEscapable(ch) { return "\\`*_{}[]()#+-.!|~".indexOf(ch) >= 0; }
 function aiFormatLinkLabel(rawUrl) {
+  if (/^mailto:/i.test(rawUrl)) return rawUrl.slice(7);
   try {
     const u = new URL(rawUrl);
     const host = u.hostname.replace(/^www\./i, "");
@@ -5843,104 +6073,847 @@ function aiFormatLinkLabel(rawUrl) {
     return clean.length > 48 ? clean.slice(0, 45) + "…" : clean;
   }
 }
-function aiRenderInline(text) {
-  const src = String(text || "");
-  const out = [];
-  const tokenRe = /(!\[[^\]]*\]\((?:[^\s()]+|\([^\s()]*\))+\)|\[[^\]]+\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|https?:\/\/[^\s<>)"]+)/g;
-  let last = 0, m;
-  while ((m = tokenRe.exec(src)) !== null) {
-    if (m.index > last) out.push(esc(src.slice(last, m.index)));
-    const tok = m[0];
-    let hit;
-    if ((hit = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(tok))) {
-      const u = aiSafeUrl(hit[2]);
-      const alt = hit[1] || "Image";
-      if (u) out.push(`<img src="${esc(u)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer" onclick="openAiLightbox('${esc(u).replace(/'/g, "&#39;")}', '${esc(alt).replace(/'/g, "&#39;")}')" />`);
-      else out.push(esc(tok));
-    } else if ((hit = /^\[([^\]]+)\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)$/.exec(tok))) {
-      const u = aiSafeUrl(hit[2]);
-      if (u) out.push(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${aiRenderLabel(hit[1])}</a>`);
-      else out.push(esc(tok));
-    } else if (/^https?:\/\//i.test(tok)) {
-      const clean = tok.replace(/[.,;:!?)]+$/, "");
-      const trail = tok.slice(clean.length);
-      out.push(`<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer" title="${esc(clean)}">${esc(aiFormatLinkLabel(clean))}</a>${esc(trail)}`);
-    } else if ((tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) || (tok.startsWith("__") && tok.endsWith("__") && tok.length > 4)) {
-      out.push(`<strong>${aiRenderLabel(tok.slice(2, -2))}</strong>`);
-    } else if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
-      out.push(`<code>${esc(tok.slice(1, -1))}</code>`);
-    } else if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
-      out.push(`<em>${esc(tok.slice(1, -1))}</em>`);
-    } else {
-      out.push(esc(tok));
+function aiFindClosingParen(src, startIdx) {
+  let depth = 0;
+  for (let i = startIdx; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\\" && i + 1 < src.length) { i++; continue; }
+    if (c === "(") depth++;
+    else if (c === ")") {
+      if (depth === 0) return i;
+      depth--;
     }
-    last = tokenRe.lastIndex;
   }
-  if (last < src.length) out.push(esc(src.slice(last)));
-  return out.join("");
+  return -1;
 }
-function aiSafeMarkdown(text) {
-  const lines = String(text || "").split(/\r?\n/);
-  let html = "";
-  let inUl = false, inOl = false, inCode = false, codeLang = "", codeBuf = [], tableRows = [];
-  const closeUl = () => { if (inUl) { html += "</ul>"; inUl = false; } };
-  const closeOl = () => { if (inOl) { html += "</ol>"; inOl = false; } };
-  const flushTable = () => {
-    if (!tableRows.length) return;
-    const rows = tableRows.filter(r => !/^\s*\|?[\s:-]+\|[\s|:-]*$/.test(r));
-    if (rows.length) {
-      const parse = r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
-      const head = parse(rows[0]);
-      const body = rows.slice(1).map(parse);
-      html += `<div class="ai-table-wrap" tabindex="0" role="region" aria-label="Response table"><table><thead><tr>${head.map(h => `<th>${aiRenderInline(h)}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${head.map((_, ci) => `<td>${aiRenderInline(r[ci] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-    }
-    tableRows = [];
-  };
-  const closeAll = () => { closeUl(); closeOl(); flushTable(); };
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (line.startsWith("```")) {
-      if (inCode) {
-        const idx = _aiCodeStore.length;
-        _aiCodeStore.push(codeBuf.join("\n"));
-        html += `<div class="ai-code-wrap"><div class="ai-code-bar"><span>${esc(codeLang || "code")}</span><button type="button" onclick="copyAiCode(${idx})">COPY</button></div><pre><code>${esc(codeBuf.join("\n"))}</code></pre></div>`;
-        inCode = false; codeLang = ""; codeBuf = [];
-      } else {
-        closeAll(); inCode = true; codeLang = line.slice(3).trim();
+function aiFindClosingBracket(src, startIdx) {
+  let depth = 0;
+  for (let i = startIdx; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\\" && i + 1 < src.length) { i++; continue; }
+    if (c === "`") {
+      let tickEnd = i;
+      while (tickEnd < src.length && src[tickEnd] === "`") tickEnd++;
+      const tickLen = tickEnd - i;
+      let j = tickEnd;
+      while (j < src.length) {
+        if (src[j] === "`") {
+          let e = j;
+          while (e < src.length && src[e] === "`") e++;
+          if (e - j === tickLen) { i = e - 1; break; }
+          j = e;
+        } else j++;
       }
       continue;
     }
-    if (inCode) { codeBuf.push(raw); continue; }
-    if (!line) { closeAll(); continue; }
-    if (/^(?:---+|\*\*\*+|___+)$/.test(line)) { closeAll(); html += "<hr />"; continue; }
-    if (line.includes("|") && /^\|?.+\|.+\|?$/.test(line)) { closeUl(); closeOl(); tableRows.push(line); continue; }
-    flushTable();
-    if (/^[-*•]\s+/.test(line)) {
-      closeOl();
-      if (!inUl) { html += "<ul>"; inUl = true; }
-      html += `<li><span>${aiRenderInline(line.replace(/^[-*•]\s+/, ""))}</span></li>`;
-    } else if (/^\d+\.\s+/.test(line)) {
-      closeUl();
-      if (!inOl) { html += "<ol>"; inOl = true; }
-      html += `<li>${aiRenderInline(line.replace(/^\d+\.\s+/, ""))}</li>`;
-    } else if (/^>\s?/.test(line)) {
-      closeAll();
-      html += `<blockquote>${aiRenderInline(line.replace(/^>\s?/, ""))}</blockquote>`;
-    } else if (/^#{1,6}\s+/.test(line)) {
-      closeAll();
-      html += `<h4>${aiRenderInline(line.replace(/^#{1,6}\s+/, ""))}</h4>`;
-    } else {
-      closeAll();
-      html += `<p>${aiRenderInline(line)}</p>`;
+    if (c === "[") depth++;
+    else if (c === "]") {
+      if (depth === 0) return i;
+      depth--;
     }
   }
-  if (inCode && codeBuf.length) {
-    const idx = _aiCodeStore.length;
-    _aiCodeStore.push(codeBuf.join("\n"));
-    html += `<div class="ai-code-wrap"><div class="ai-code-bar"><span>${esc(codeLang || "code")}</span><button type="button" onclick="copyAiCode(${idx})">COPY</button></div><pre><code>${esc(codeBuf.join("\n"))}</code></pre></div>`;
+  return -1;
+}
+function aiFindClosingDelim(src, from, marker, isUnderscore) {
+  const mlen = marker.length;
+  for (let i = from; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\\" && i + 1 < src.length) { i++; continue; }
+    if (c === "`") {
+      let te = i;
+      while (te < src.length && src[te] === "`") te++;
+      const tlen = te - i;
+      let j = te;
+      let closed = false;
+      while (j < src.length) {
+        if (src[j] === "`") {
+          let e = j;
+          while (e < src.length && src[e] === "`") e++;
+          if (e - j === tlen) { i = e - 1; closed = true; break; }
+          j = e;
+        } else j++;
+      }
+      if (!closed) return -1;
+      continue;
+    }
+    if (src.startsWith(marker, i)) {
+      const prev = src[i - 1] || "";
+      const next = src[i + mlen] || "";
+      if (mlen === 1 && (prev === marker || next === marker)) {
+        if (marker === "*" && src[i + 1] === "*" && src[i + 2] === "*") return i;
+        while (i + 1 < src.length && src[i + 1] === marker) i++;
+        continue;
+      }
+      if (aiIsSpaceChar(prev)) continue;
+      if (isUnderscore && aiIsWordChar(next)) continue;
+      if (marker === "**" && prev === "*" && src[i - 2] !== "*") continue;
+      if (mlen === 2 && next === marker[0] && src[i + 3] !== marker[0]) {
+        const inner = src.slice(from, i);
+        let singles = 0;
+        for (let k = 0; k < inner.length; k++) {
+          if (inner[k] === "\\" && k + 1 < inner.length) { k++; continue; }
+          if (inner[k] === "`") {
+            let te = k;
+            while (te < inner.length && inner[te] === "`") te++;
+            const tl = te - k;
+            let q = te;
+            while (q < inner.length) {
+              if (inner[q] === "`") {
+                let e = q;
+                while (e < inner.length && inner[e] === "`") e++;
+                if (e - q === tl) { k = e - 1; break; }
+                q = e;
+              } else q++;
+            }
+            continue;
+          }
+          if (inner[k] === marker[0]) {
+            let re = k;
+            while (re < inner.length && inner[re] === marker[0]) re++;
+            if (re - k === 1) singles++;
+            k = re - 1;
+          }
+        }
+        if (singles % 2 === 1 && i + 1 > from) return i + 1;
+      }
+      if (i > from) return i;
+    }
   }
-  closeAll();
-  return `<div class="ai-md">${html}</div>`;
+  return -1;
+}
+function aiRenderInline(text, isStreaming, depth) {
+  const src = String(text || "");
+  const d = depth || 0;
+  if (d > 6) return esc(src);
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    // Backslash escape
+    if (ch === "\\" && i + 1 < src.length && aiIsEscapable(src[i + 1])) {
+      out.push(esc(src[i + 1]));
+      i += 2;
+      continue;
+    }
+    // Inline code span
+    if (ch === "`") {
+      let te = i;
+      while (te < src.length && src[te] === "`") te++;
+      const tlen = te - i;
+      let j = te;
+      let closeStart = -1;
+      while (j < src.length) {
+        if (src[j] === "`") {
+          let e = j;
+          while (e < src.length && src[e] === "`") e++;
+          if (e - j === tlen) { closeStart = j; break; }
+          j = e;
+        } else j++;
+      }
+      if (closeStart >= 0) {
+        let content = src.slice(te, closeStart);
+        if (content.length >= 2 && content[0] === " " && content[content.length - 1] === " " && /[^ ]/.test(content)) {
+          content = content.slice(1, -1);
+        }
+        out.push(`<code>${esc(content)}</code>`);
+        i = closeStart + tlen;
+        continue;
+      }
+      if (isStreaming) {
+        const rest = src.slice(te);
+        if (rest.length > 0) out.push(`<code>${esc(rest)}</code>`);
+        break;
+      }
+      out.push(esc(src.slice(i, te)));
+      i = te;
+      continue;
+    }
+    // Images: ![alt](url)
+    if (ch === "!" && src[i + 1] === "[") {
+      const closeBr = aiFindClosingBracket(src, i + 2);
+      if (closeBr < 0) {
+        if (isStreaming) {
+          const partialAlt = src.slice(i + 2).trim();
+          out.push(`<span class="ai-stream-img">${esc(partialAlt || "image")}…</span>`);
+          break;
+        }
+        out.push(esc("!["));
+        i += 2;
+        continue;
+      }
+      const alt = src.slice(i + 2, closeBr);
+      if (src[closeBr + 1] === "(") {
+        const closeP = aiFindClosingParen(src, closeBr + 2);
+        if (closeP < 0) {
+          if (isStreaming) {
+            out.push(`<span class="ai-stream-img">${esc(alt || "image")}…</span>`);
+            break;
+          }
+          out.push(esc(src.slice(i, closeBr + 2)));
+          i = closeBr + 2;
+          continue;
+        }
+        const rawInner = src.slice(closeBr + 2, closeP).trim();
+        const urlPart = rawInner.replace(/\s+(?:"[^"]*"|'[^']*')\s*$/, "").replace(/^<(.*)>$/, "$1");
+        const u = aiSafeUrl(urlPart, { image: true });
+        if (u) {
+          const safeAlt = alt || "Image";
+          out.push(`<img src="${esc(u)}" alt="${esc(safeAlt)}" loading="lazy" referrerpolicy="no-referrer" data-src="${esc(u)}" data-title="${esc(safeAlt)}" onclick="openAiLightbox(this.dataset.src,this.dataset.title)" />`);
+        } else {
+          out.push(esc(src.slice(i, closeP + 1)));
+        }
+        i = closeP + 1;
+        continue;
+      }
+      out.push(esc("!"));
+      i += 1;
+      continue;
+    }
+    // Links: [label](url) — preserve bracket tags like [Error], [WARN], [1]
+    if (ch === "[") {
+      const closeBr = aiFindClosingBracket(src, i + 1);
+      if (closeBr >= 0 && src[closeBr + 1] === "(") {
+        const labelRaw = src.slice(i + 1, closeBr);
+        const closeP = aiFindClosingParen(src, closeBr + 2);
+        if (closeP < 0) {
+          if (isStreaming) {
+            out.push(`<span class="ai-stream-link" title="Loading link…">${aiRenderInline(labelRaw, true, d + 1)}</span>`);
+            break;
+          }
+          out.push(esc(src.slice(i, closeBr + 2)));
+          i = closeBr + 2;
+          continue;
+        }
+        const rawInner = src.slice(closeBr + 2, closeP).trim();
+        const urlPart = rawInner.replace(/\s+(?:"[^"]*"|'[^']*')\s*$/, "").replace(/^<(.*)>$/, "$1");
+        const u = aiSafeUrl(urlPart, { image: false });
+        if (u) {
+          const isMail = /^mailto:/i.test(u);
+          const attrs = isMail ? "" : ' target="_blank" rel="noopener noreferrer"';
+          out.push(`<a href="${esc(u)}"${attrs} title="${esc(u)}">${aiRenderInline(labelRaw, false, d + 1)}</a>`);
+        } else {
+          out.push(esc(src.slice(i, closeP + 1)));
+        }
+        i = closeP + 1;
+        continue;
+      }
+      out.push("[");
+      i += 1;
+      continue;
+    }
+    // Bare autolinks: http(s):// or mailto:
+    if ((ch === "h" || ch === "H" || ch === "m" || ch === "M") && !aiIsWordChar(src[i - 1] || "")) {
+      const rest = src.slice(i);
+      const urlM = /^(?:https?:\/\/[A-Za-z0-9][^\s<>")]+|mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i.exec(rest);
+      if (urlM) {
+        let tok = urlM[0];
+        let trail = "";
+        while (tok.length > 0 && /[.,;:!?]/.test(tok[tok.length - 1])) {
+          trail = tok[tok.length - 1] + trail;
+          tok = tok.slice(0, -1);
+        }
+        while (tok.endsWith(")")) {
+          const opens = (tok.match(/\(/g) || []).length;
+          const closes = (tok.match(/\)/g) || []).length;
+          if (closes > opens) { trail = ")" + trail; tok = tok.slice(0, -1); }
+          else break;
+        }
+        const safe = aiSafeUrl(tok, { image: false });
+        if (safe) {
+          const isMail = /^mailto:/i.test(safe);
+          const attrs = isMail ? "" : ' target="_blank" rel="noopener noreferrer"';
+          out.push(`<a href="${esc(safe)}"${attrs} title="${esc(safe)}">${esc(aiFormatLinkLabel(safe))}</a>${esc(trail)}`);
+          i += urlM[0].length;
+          continue;
+        }
+      }
+    }
+    // Strikethrough: ~~text~~
+    if (ch === "~" && src[i + 1] === "~" && src[i + 2] !== "~") {
+      const prev = src[i - 1] || "";
+      const next = src[i + 2] || "";
+      const closeAt = aiFindClosingDelim(src, i + 2, "~~", false);
+      if (closeAt >= 0) {
+        out.push(`<del>${aiRenderInline(src.slice(i + 2, closeAt), false, d + 1)}</del>`);
+        i = closeAt + 2;
+        continue;
+      }
+      if (isStreaming && !aiIsWordChar(prev)) {
+        if (!next) break;
+        if (!aiIsSpaceChar(next)) {
+          let inner = src.slice(i + 2);
+          if (inner.endsWith("~") && !inner.endsWith("~~")) inner = inner.slice(0, -1);
+          if (inner) out.push(`<del>${aiRenderInline(inner, true, d + 1)}</del>`);
+          break;
+        }
+      }
+      out.push("~~");
+      i += 2;
+      continue;
+    }
+    // Emphasis / Strong: ***, **, *, ___, __, _
+    if (ch === "*" || ch === "_") {
+      const isU = ch === "_";
+      let runEnd = i;
+      while (runEnd < src.length && src[runEnd] === ch) runEnd++;
+      const runLen = runEnd - i;
+      const prev = src[i - 1] || "";
+      const next = src[runEnd] || "";
+      const canOpen = !aiIsSpaceChar(next) && (!isU || !aiIsWordChar(prev));
+      if (runLen >= 3 && runLen <= 4) {
+        const marker = ch.repeat(3);
+        const closeAt = canOpen ? aiFindClosingDelim(src, i + 3, marker, isU) : -1;
+        if (closeAt >= 0) {
+          out.push(`<strong><em>${aiRenderInline(src.slice(i + 3, closeAt), false, d + 1)}</em></strong>`);
+          i = closeAt + 3;
+          continue;
+        }
+        if (isStreaming && !aiIsWordChar(prev)) {
+          if (!next && runLen === 3) break;
+          if (canOpen) {
+            let inner = src.slice(i + 3);
+            if (inner.endsWith(ch + ch) && !inner.endsWith(marker)) inner = inner.slice(0, -2);
+            else if (inner.endsWith(ch) && !inner.endsWith(ch + ch)) inner = inner.slice(0, -1);
+            if (inner) out.push(`<strong><em>${aiRenderInline(inner, true, d + 1)}</em></strong>`);
+            break;
+          }
+        }
+      }
+      if (runLen === 2) {
+        const marker = ch + ch;
+        const closeAt = canOpen ? aiFindClosingDelim(src, i + 2, marker, isU) : -1;
+        if (closeAt >= 0) {
+          out.push(`<strong>${aiRenderInline(src.slice(i + 2, closeAt), false, d + 1)}</strong>`);
+          i = closeAt + 2;
+          continue;
+        }
+        if (isStreaming && !aiIsWordChar(prev)) {
+          if (!next) break;
+          if (canOpen) {
+            let inner = src.slice(i + 2);
+            if (inner.endsWith(ch) && !inner.endsWith(marker)) inner = inner.slice(0, -1);
+            if (inner) out.push(`<strong>${aiRenderInline(inner, true, d + 1)}</strong>`);
+            break;
+          }
+        }
+        out.push(esc(marker));
+        i += 2;
+        continue;
+      }
+      if (runLen === 1) {
+        const isMathMul = ch === "*" && aiIsDigitChar(prev) && aiIsDigitChar(next);
+        const closeAt = (canOpen && !isMathMul) ? aiFindClosingDelim(src, i + 1, ch, isU) : -1;
+        if (closeAt >= 0) {
+          out.push(`<em>${aiRenderInline(src.slice(i + 1, closeAt), false, d + 1)}</em>`);
+          i = closeAt + 1;
+          continue;
+        }
+        if (isStreaming && canOpen && !isMathMul && !aiIsWordChar(prev) && !aiIsDigitChar(prev)) {
+          const inner = src.slice(i + 1);
+          if (inner) out.push(`<em>${aiRenderInline(inner, true, d + 1)}</em>`);
+          break;
+        }
+        out.push(esc(ch));
+        i += 1;
+        continue;
+      }
+      out.push(esc(src.slice(i, runEnd)));
+      i = runEnd;
+      continue;
+    }
+    // Plain literal run up to next potential syntax character
+    let nextSpecial = i + 1;
+    while (nextSpecial < src.length) {
+      const c = src[nextSpecial];
+      if (c === "\\" || c === "`" || c === "!" || c === "[" || c === "~" || c === "*" || c === "_" ||
+          ((c === "h" || c === "H" || c === "m" || c === "M") && !aiIsWordChar(src[nextSpecial - 1] || ""))) {
+        break;
+      }
+      nextSpecial++;
+    }
+    out.push(esc(src.slice(i, nextSpecial)));
+    i = nextSpecial;
+  }
+  return out.join("");
+}
+function aiExpandIndent(ws) {
+  let n = 0;
+  for (let i = 0; i < ws.length; i++) n += ws[i] === "\t" ? 2 : 1;
+  return n;
+}
+function aiIsHrLine(line) {
+  return /^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})\s*$/.test(line);
+}
+function aiIsHeadingLine(line) {
+  return /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*$/.exec(line);
+}
+function aiParseFenceOpen(line) {
+  const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  if (!m) return null;
+  const fence = m[1];
+  const info = m[2] || "";
+  if (fence[0] === "`" && info.indexOf("`") >= 0) return null;
+  const lang = info.trim().split(/\s+/)[0] || "";
+  return { ch: fence[0], len: fence.length, lang };
+}
+function aiIsFenceClose(line, open) {
+  const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+  return !!(m && m[1][0] === open.ch && m[1].length >= open.len);
+}
+function aiIsPartialFenceClose(line, open) {
+  const t = line.trim();
+  if (!t || t.length >= open.len) return false;
+  if (!/^ {0,3}[`~]+$/.test(line)) return false;
+  return t[0] === open.ch && new RegExp("^" + open.ch + "+$").test(t);
+}
+function aiIsListMarker(line) {
+  const bu = /^(\s*)([-*+•])\s+(.*)$/.exec(line);
+  if (bu) return { indent: aiExpandIndent(bu[1]), ordered: false, start: 1, content: bu[3] };
+  const ol = /^(\s*)(\d{1,9})[.)]\s+(.*)$/.exec(line);
+  if (ol) return { indent: aiExpandIndent(ol[1]), ordered: true, start: parseInt(ol[2], 10) || 1, content: ol[3] };
+  return null;
+}
+function aiSplitTableRow(line) {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  const cells = [];
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\" && s[i + 1] === "|") { cur += "|"; i++; continue; }
+    if (c === "`") {
+      let te = i;
+      while (te < s.length && s[te] === "`") te++;
+      const tlen = te - i;
+      let j = te;
+      let found = -1;
+      while (j < s.length) {
+        if (s[j] === "`") {
+          let e = j;
+          while (e < s.length && s[e] === "`") e++;
+          if (e - j === tlen) { found = e; break; }
+          j = e;
+        } else j++;
+      }
+      if (found > 0) { cur += s.slice(i, found); i = found - 1; continue; }
+    }
+    if (c === "|") { cells.push(cur.trim()); cur = ""; continue; }
+    cur += c;
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+function aiCountUnescapedPipes(line) {
+  let n = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\" && line[i + 1] === "|") { i++; continue; }
+    if (line[i] === "|") n++;
+  }
+  return n;
+}
+function aiIsTableSepRow(line) {
+  const t = line.trim();
+  if (!t || t.indexOf("-") < 0) return false;
+  if (/^\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)+\|?$/.test(t)) return true;
+  return /^\|\s*:?-{2,}:?\s*\|$/.test(t);
+}
+function aiIsPartialTableSepRow(line) {
+  const t = line.trim();
+  if (!t || !t.startsWith("|")) return false;
+  return /^\|[\s|:-]+$/.test(t) && /[-:]/.test(t);
+}
+function aiParseTableAligns(sepLine, colCount) {
+  const parts = aiSplitTableRow(sepLine);
+  const aligns = [];
+  for (let i = 0; i < colCount; i++) {
+    const p = (parts[i] || "").trim();
+    const l = p.startsWith(":");
+    const r = p.endsWith(":");
+    aligns.push(l && r ? "center" : (r ? "right" : (l ? "left" : "")));
+  }
+  return aligns;
+}
+function aiStartsTableAt(lines, idx, isStreaming) {
+  const cur = lines[idx];
+  if (aiCountUnescapedPipes(cur) < 1) return false;
+  const next = lines[idx + 1];
+  if (next != null) {
+    if (aiIsTableSepRow(next)) return true;
+    if (isStreaming && idx + 1 === lines.length - 1 && aiIsPartialTableSepRow(next)) return true;
+    return false;
+  }
+  if (isStreaming) {
+    const t = cur.trim();
+    return t.startsWith("|") && t.endsWith("|") && aiCountUnescapedPipes(t) >= 3;
+  }
+  return false;
+}
+function aiStartsOtherBlock(lines, idx, isStreaming) {
+  const line = lines[idx];
+  if (!line.trim()) return true;
+  if (aiParseFenceOpen(line)) return true;
+  if (aiIsHrLine(line)) return true;
+  if (aiIsHeadingLine(line)) return true;
+  if (/^ {0,3}> ?/.test(line)) return true;
+  if (aiIsListMarker(line)) return true;
+  if (aiStartsTableAt(lines, idx, isStreaming)) return true;
+  return false;
+}
+function aiSplitBlocks(text, isStreaming) {
+  const normalized = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (!normalized) return [];
+  const lines = normalized.split("\n");
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const raw = lines[i];
+    if (!raw.trim()) { i++; continue; }
+
+    // 1. Fenced code block
+    const fence = aiParseFenceOpen(raw);
+    if (fence) {
+      const start = i;
+      i++;
+      const codeLines = [];
+      let closed = false;
+      while (i < lines.length) {
+        if (aiIsFenceClose(lines[i], fence)) { closed = true; i++; break; }
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (!closed && isStreaming && codeLines.length && aiIsPartialFenceClose(codeLines[codeLines.length - 1], fence)) {
+        codeLines.pop();
+      }
+      blocks.push({
+        type: "code",
+        raw: lines.slice(start, i).join("\n"),
+        lang: fence.lang,
+        code: codeLines.join("\n"),
+        closed
+      });
+      continue;
+    }
+
+    // 2. Thematic break (HR)
+    if (aiIsHrLine(raw)) {
+      blocks.push({ type: "hr", raw, closed: true });
+      i++;
+      continue;
+    }
+
+    // 3. ATX Heading
+    const hm = aiIsHeadingLine(raw);
+    if (hm) {
+      const level = hm[1].length;
+      const content = (hm[2] || "").replace(/\s+#+\s*$/, "");
+      blocks.push({ type: "heading", level, content, raw, closed: true });
+      i++;
+      continue;
+    }
+
+    // 4. Blockquote (grouped, recursive)
+    if (/^ {0,3}> ?/.test(raw)) {
+      const start = i;
+      const innerLines = [];
+      while (i < lines.length && /^ {0,3}> ?/.test(lines[i])) {
+        innerLines.push(lines[i].replace(/^ {0,3}> ?/, ""));
+        i++;
+      }
+      blocks.push({
+        type: "blockquote",
+        inner: innerLines.join("\n"),
+        raw: lines.slice(start, i).join("\n"),
+        closed: true
+      });
+      continue;
+    }
+
+    // 5. GFM Table
+    if (aiStartsTableAt(lines, i, isStreaming)) {
+      const start = i;
+      const headerLine = lines[i];
+      i++;
+      let sepLine = "";
+      if (i < lines.length && (aiIsTableSepRow(lines[i]) || (isStreaming && i === lines.length - 1 && aiIsPartialTableSepRow(lines[i])))) {
+        sepLine = lines[i];
+        i++;
+      }
+      const bodyLines = [];
+      while (i < lines.length && lines[i].trim() && aiCountUnescapedPipes(lines[i]) >= 1 && !aiIsHrLine(lines[i]) && !aiParseFenceOpen(lines[i]) && !aiIsHeadingLine(lines[i]) && !/^ {0,3}> ?/.test(lines[i])) {
+        bodyLines.push(lines[i]);
+        i++;
+      }
+      blocks.push({
+        type: "table",
+        headerLine,
+        sepLine,
+        bodyLines,
+        raw: lines.slice(start, i).join("\n"),
+        closed: !(isStreaming && i === lines.length)
+      });
+      continue;
+    }
+
+    // 6. Lists (bullet / ordered / task, nested)
+    if (aiIsListMarker(raw)) {
+      const start = i;
+      const listLines = [];
+      while (i < lines.length) {
+        const cur = lines[i];
+        if (!cur.trim()) {
+          if (i + 1 < lines.length && aiIsListMarker(lines[i + 1])) {
+            listLines.push(cur);
+            i++;
+            continue;
+          }
+          break;
+        }
+        if (aiIsListMarker(cur)) {
+          listLines.push(cur);
+          i++;
+          continue;
+        }
+        if (/^\s{2,}\S/.test(cur) && !aiParseFenceOpen(cur) && !aiIsHrLine(cur)) {
+          listLines.push(cur);
+          i++;
+          continue;
+        }
+        break;
+      }
+      blocks.push({
+        type: "list",
+        lines: listLines,
+        raw: lines.slice(start, i).join("\n"),
+        closed: !(isStreaming && i === lines.length)
+      });
+      continue;
+    }
+
+    // 7. Paragraph
+    const start = i;
+    const pLines = [raw];
+    i++;
+    while (i < lines.length && !aiStartsOtherBlock(lines, i, isStreaming)) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    blocks.push({
+      type: "paragraph",
+      lines: pLines,
+      raw: lines.slice(start, i).join("\n"),
+      closed: !(isStreaming && i === lines.length)
+    });
+  }
+  return blocks;
+}
+function aiRenderListBlock(listLines, isTailStream) {
+  const items = [];
+  for (let i = 0; i < listLines.length; i++) {
+    const ln = listLines[i];
+    if (!ln.trim()) continue;
+    const m = aiIsListMarker(ln);
+    if (m) {
+      let task = null;
+      let text = m.content;
+      const tm = /^\[([ xX])\]\s*(.*)$/.exec(text);
+      if (tm) {
+        task = tm[1].toLowerCase() === "x";
+        text = tm[2];
+      }
+      items.push({ indent: m.indent, ordered: m.ordered, start: m.start, task, text, children: [] });
+    } else if (items.length) {
+      items[items.length - 1].text += "\n" + ln.trim();
+    }
+  }
+  if (!items.length) return "";
+  const roots = [];
+  const stack = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    while (stack.length && stack[stack.length - 1].indent > it.indent) stack.pop();
+    if (!stack.length) {
+      roots.push(it);
+      stack.push(it);
+    } else if (it.indent > stack[stack.length - 1].indent) {
+      stack[stack.length - 1].children.push(it);
+      stack.push(it);
+    } else {
+      stack.pop();
+      if (!stack.length) roots.push(it);
+      else stack[stack.length - 1].children.push(it);
+      stack.push(it);
+    }
+  }
+  const renderGroups = (list, lastBranch) => {
+    const groups = [];
+    for (const it of list) {
+      let g = groups[groups.length - 1];
+      if (!g || g.ordered !== it.ordered) {
+        g = { ordered: it.ordered, start: it.start, items: [] };
+        groups.push(g);
+      }
+      g.items.push(it);
+    }
+    return groups.map((g, gi) => {
+      const tag = g.ordered ? "ol" : "ul";
+      const startAttr = g.ordered && g.start !== 1 ? ` start="${g.start}"` : "";
+      const isLastGrp = lastBranch && gi === groups.length - 1;
+      const body = g.items.map((it, ii) => {
+        const isLastItem = isLastGrp && ii === g.items.length - 1;
+        const itemStream = isTailStream && isLastItem && !it.children.length;
+        const parts = it.text.split("\n").map((seg, si, arr) =>
+          aiRenderInline(seg, itemStream && si === arr.length - 1)
+        ).join("<br />");
+        const childHtml = it.children.length ? renderGroups(it.children, isLastItem) : "";
+        if (it.task !== null) {
+          const chk = it.task ? "checked" : "";
+          const cls = it.task ? "ai-task-item done" : "ai-task-item";
+          return `<li class="${cls}"><span class="ai-task-row"><span class="ai-task-box ${chk}" aria-label="${it.task ? "Completed" : "Incomplete"}">${it.task ? "✓" : ""}</span><span class="ai-li-text">${parts}</span></span>${childHtml}</li>`;
+        }
+        return `<li><span class="ai-li-text">${parts}</span>${childHtml}</li>`;
+      }).join("");
+      return `<${tag}${startAttr}>${body}</${tag}>`;
+    }).join("");
+  };
+  return renderGroups(roots, true);
+}
+function aiRenderBlock(blk, isTailStream) {
+  if (blk.type === "code") {
+    const cls = blk.closed ? "ai-code-wrap" : "ai-code-wrap streaming";
+    const langLabel = blk.lang || "code";
+    return `<div class="${cls}"><div class="ai-code-bar"><span class="ai-code-lang"><span class="ai-code-live"></span><span>${esc(langLabel)}</span></span><button type="button" onclick="copyAiCode(this)">COPY</button></div><pre><code>${esc(blk.code)}</code></pre></div>`;
+  }
+  if (blk.type === "hr") return "<hr />";
+  if (blk.type === "heading") {
+    const tag = "h" + blk.level;
+    return `<${tag}>${aiRenderInline(blk.content, isTailStream)}</${tag}>`;
+  }
+  if (blk.type === "blockquote") {
+    const innerBlocks = aiSplitBlocks(blk.inner, isTailStream);
+    const innerHtml = innerBlocks.map((ib, idx) => aiRenderBlock(ib, isTailStream && idx === innerBlocks.length - 1)).join("");
+    return `<blockquote>${innerHtml}</blockquote>`;
+  }
+  if (blk.type === "table") {
+    const head = aiSplitTableRow(blk.headerLine);
+    const aligns = blk.sepLine ? aiParseTableAligns(blk.sepLine, head.length) : [];
+    const alignAttr = ci => aligns[ci] ? ` style="text-align:${aligns[ci]};"` : "";
+    const headHtml = head.map((h, ci) => `<th${alignAttr(ci)}>${aiRenderInline(h, isTailStream && !blk.bodyLines.length && ci === head.length - 1)}</th>`).join("");
+    const bodyHtml = blk.bodyLines.map((rowLine, ri) => {
+      const cells = aiSplitTableRow(rowLine);
+      const isLastRow = isTailStream && ri === blk.bodyLines.length - 1;
+      return `<tr>${head.map((_, ci) => `<td${alignAttr(ci)}>${aiRenderInline(cells[ci] || "", isLastRow && ci === head.length - 1)}</td>`).join("")}</tr>`;
+    }).join("");
+    return `<div class="ai-table-wrap" tabindex="0" role="region" aria-label="Response table"><table><thead><tr>${headHtml}</tr></thead>${bodyHtml ? `<tbody>${bodyHtml}</tbody>` : ""}</table></div>`;
+  }
+  if (blk.type === "list") {
+    return aiRenderListBlock(blk.lines, isTailStream);
+  }
+  const pHtml = blk.lines.map((ln, idx) => aiRenderInline(ln, isTailStream && idx === blk.lines.length - 1)).join("<br />");
+  return `<p>${pHtml}</p>`;
+}
+function aiSafeMarkdown(text, isStreaming) {
+  const blocks = aiSplitBlocks(text, !!isStreaming);
+  const html = blocks.map((b, i) => aiRenderBlock(b, !!isStreaming && i === blocks.length - 1)).join("");
+  return `<div class="ai-md${isStreaming ? " is-streaming" : ""}">${html}</div>`;
+}
+function aiFindCursorHost(el) {
+  if (!el) return null;
+  if (el.classList && el.classList.contains("ai-code-wrap")) {
+    return el.querySelector("pre > code") || el;
+  }
+  if (el.classList && el.classList.contains("ai-table-wrap")) {
+    const tds = el.querySelectorAll("tbody tr:last-child td");
+    if (tds.length) return tds[tds.length - 1];
+    const ths = el.querySelectorAll("thead tr:last-child th");
+    if (ths.length) return ths[ths.length - 1];
+    return el;
+  }
+  const tag = (el.tagName || "").toUpperCase();
+  if (tag === "UL" || tag === "OL") {
+    const lastLi = el.lastElementChild;
+    if (!lastLi) return el;
+    const nestedList = lastLi.querySelector(":scope > ul:last-child, :scope > ol:last-child");
+    if (nestedList) return aiFindCursorHost(nestedList);
+    return lastLi.querySelector(".ai-li-text") || lastLi;
+  }
+  if (tag === "BLOCKQUOTE") {
+    return el.lastElementChild ? aiFindCursorHost(el.lastElementChild) : el;
+  }
+  if (tag === "HR") return null;
+  return el;
+}
+function aiSyncMarkdownDom(container, rawText, isStreaming) {
+  if (!container) return;
+  const blocks = aiSplitBlocks(rawText, !!isStreaming);
+  const prev = container._aiBlocks || [];
+  const next = [];
+  if (container._cursorEl) {
+    container._cursorEl.classList.remove("ai-cursor-host");
+    container._cursorEl = null;
+  }
+  container.classList.toggle("is-streaming", !!isStreaming);
+  for (let i = 0; i < blocks.length; i++) {
+    const blk = blocks[i];
+    const isTail = !!isStreaming && i === blocks.length - 1;
+    const p = prev[i];
+    if (p && p.type === blk.type && p.raw === blk.raw && p.closed === blk.closed && p.isTail === isTail && p.nodes && p.nodes.length) {
+      next.push(p);
+      continue;
+    }
+    // Fast path: update streaming/closing fenced code block in place (preserves horizontal scroll & COPY button!)
+    if (p && p.type === "code" && blk.type === "code" && p.lang === blk.lang && p.nodes && p.nodes.length === 1) {
+      const wrap = p.nodes[0];
+      const codeEl = wrap.querySelector && wrap.querySelector("pre > code");
+      if (codeEl) {
+        wrap.classList.toggle("streaming", !blk.closed);
+        if (blk.code !== p.code) {
+          const pre = codeEl.parentNode;
+          const sl = pre ? pre.scrollLeft : 0;
+          codeEl.textContent = blk.code;
+          if (pre) pre.scrollLeft = sl;
+        }
+        next.push({ type: blk.type, raw: blk.raw, closed: blk.closed, isTail, lang: blk.lang, code: blk.code, nodes: p.nodes });
+        continue;
+      }
+    }
+    // Preserve scroll position when a table block grows
+    let savedTblScroll = null;
+    if (p && p.type === "table" && blk.type === "table" && p.nodes && p.nodes.length === 1 && p.nodes[0].scrollLeft != null) {
+      savedTblScroll = { l: p.nodes[0].scrollLeft, t: p.nodes[0].scrollTop };
+    }
+    const tpl = document.createElement("template");
+    tpl.innerHTML = aiRenderBlock(blk, isTail);
+    const newNodes = Array.from(tpl.content.childNodes);
+    const anchor = p && p.nodes && p.nodes.length ? p.nodes[0] : null;
+    if (anchor && anchor.parentNode === container) {
+      for (const nn of newNodes) container.insertBefore(nn, anchor);
+      for (const oldN of p.nodes) { if (oldN.parentNode === container) oldN.remove(); }
+    } else {
+      for (const nn of newNodes) container.appendChild(nn);
+    }
+    if (savedTblScroll && newNodes[0] && newNodes[0].classList && newNodes[0].classList.contains("ai-table-wrap")) {
+      newNodes[0].scrollLeft = savedTblScroll.l;
+      newNodes[0].scrollTop = savedTblScroll.t;
+    }
+    next.push({ type: blk.type, raw: blk.raw, closed: blk.closed, isTail, lang: blk.lang || "", code: blk.code || "", nodes: newNodes });
+  }
+  for (let i = blocks.length; i < prev.length; i++) {
+    const old = prev[i];
+    if (old && old.nodes) {
+      for (const oldN of old.nodes) { if (oldN.parentNode === container) oldN.remove(); }
+    }
+  }
+  container._aiBlocks = next;
+  if (isStreaming && next.length) {
+    const lastEntry = next[next.length - 1];
+    const lastNode = lastEntry.nodes[lastEntry.nodes.length - 1];
+    const host = aiFindCursorHost(lastNode);
+    if (host && host.classList) {
+      host.classList.add("ai-cursor-host");
+      container._cursorEl = host;
+    }
+  }
 }
 function updateAiContextChips() {
   const m = window._lastMetrics;
@@ -5968,13 +6941,50 @@ async function checkAiStatus() {
     if (foot) foot.textContent = _aiAvailable ? "Full agy.exe · Web + MCP + Images · Ctrl+V paste" : "agy.exe not found — install Google Antigravity CLI";
   } catch {}
 }
-function renderAiDrawer() {
+function wireAiScroll() {
+  if (_aiScrollWired) return;
+  const body = document.getElementById("aiBody");
+  if (!body) return;
+  _aiScrollWired = true;
+  body.addEventListener("scroll", () => {
+    _aiStickToBottom = isAiNearBottom(body);
+    updateAiJumpBtn();
+  }, { passive: true });
+}
+function updateAiJumpBtn() {
+  const btn = document.getElementById("aiJumpBtn");
+  const body = document.getElementById("aiBody");
+  if (!btn || !body) return;
+  const show = _aiLoading && !_aiStickToBottom && (body.scrollHeight - body.clientHeight > 60);
+  btn.style.display = show ? "inline-flex" : "none";
+}
+function scrollAiToBottom(smooth) {
+  const body = document.getElementById("aiBody");
+  if (!body) return;
+  _aiStickToBottom = true;
+  if (smooth && body.scrollTo) body.scrollTo({ top: body.scrollHeight, behavior: "smooth" });
+  else body.scrollTop = body.scrollHeight;
+  updateAiJumpBtn();
+}
+function aiBuildSourcesHtml(sources) {
+  const list = (sources || []).filter(s => s && aiSafeUrl(s.url, { image: false })).slice(0, 6);
+  if (!list.length) return "";
+  return `<div class="ai-sources">${list.map(s => {
+    const u = aiSafeUrl(s.url, { image: false });
+    return `<a class="ai-src-pill" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">↗ ${esc(s.title || u)}</a>`;
+  }).join("")}</div>`;
+}
+function renderAiDrawer(opts) {
+  wireAiScroll();
   const body = document.getElementById("aiBody");
   const clr = document.getElementById("btnAiClear");
   const send = document.getElementById("btnAiSend");
   const inp = document.getElementById("aiInput");
   const mem = document.getElementById("aiMemBadge");
   if (!body) return;
+  const forceScroll = opts && opts.scrollToBottom;
+  const keepScroll = forceScroll ? true : _aiStickToBottom;
+  const prevTop = body.scrollTop;
   if (clr) clr.style.display = _aiMessages.length > 0 ? "inline-flex" : "none";
   if (mem) mem.style.display = _aiConversationId ? "inline-block" : "none";
   if (send) send.disabled = _aiLoading || _aiUploading;
@@ -5995,54 +7005,95 @@ function renderAiDrawer() {
     html += _aiMessages.map((msg, idx) => {
       if (msg.role === "user") {
         const attHtml = (msg.attachments && msg.attachments.length)
-          ? `<div class="ai-user-atts">${msg.attachments.map(a => a.isImage ? `<img src="${esc(a.url)}" alt="${esc(a.name)}" onclick="openAiLightbox('${esc(a.url).replace(/'/g, "&#39;")}', '${esc(a.name).replace(/'/g, "&#39;")}')" />` : `<span style="font-family:var(--mono);font-size:9px;border:1px solid var(--rule-soft);padding:2px 6px;">📄 ${esc(a.name)}</span>`).join("")}</div>`
+          ? `<div class="ai-user-atts">${msg.attachments.map(a => a.isImage ? `<img src="${esc(aiSafeUrl(a.url, { image: true }))}" alt="${esc(a.name)}" data-src="${esc(aiSafeUrl(a.url, { image: true }))}" data-title="${esc(a.name)}" onclick="openAiLightbox(this.dataset.src,this.dataset.title)" />` : `<span style="font-family:var(--mono);font-size:9px;border:1px solid var(--rule-soft);padding:2px 6px;">📄 ${esc(a.name)}</span>`).join("")}</div>`
           : "";
-        return `<div class="ai-msg-user"><div style="font-family:var(--mono);font-size:8px;letter-spacing:0.12em;text-transform:uppercase;color:var(--ink-muted);margin-bottom:3px;">You</div>${attHtml}${esc(msg.text)}</div>`;
+        return `<div class="ai-msg-user"><div style="font-family:var(--mono);font-size:8px;letter-spacing:0.12em;text-transform:uppercase;color:var(--ink-muted);margin-bottom:3px;">You</div>${attHtml}<div class="ai-msg-user-text">${esc(msg.text)}</div></div>`;
       }
       const dur = msg.durationMs ? `${(Number(msg.durationMs) / 1000).toFixed(1)}s` : "";
       const ttftText = msg.firstTokenMs != null ? ` · 1st ${(Number(msg.firstTokenMs) / 1000).toFixed(1)}s` : "";
       const modTag = msg.model ? ` · ${esc(aiModelLabel(msg.model))}` : "";
-      const srcHtml = (msg.sources && msg.sources.length)
-        ? `<div class="ai-sources">${msg.sources.slice(0, 6).map(s => `<a class="ai-src-pill" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(s.url)}">↗ ${esc(s.title)}</a>`).join("")}</div>`
-        : "";
-      return `<div class="ai-msg-bot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;">${msg.webEnabled ? `<span style="color:#10b981;">WEB</span>` : ""}<span>${dur}${ttftText}</span><button class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${idx})">COPY</button></div></div>${aiSafeMarkdown(msg.text)}${srcHtml}</div>`;
+      const srcHtml = aiBuildSourcesHtml(msg.sources);
+      return `<div class="ai-msg-bot"><div class="ai-msg-meta"><span class="ai-msg-meta-left">Antigravity${modTag}</span><div class="ai-msg-meta-right">${msg.webEnabled ? `<span style="color:var(--emerald);">WEB</span>` : ""}<span>${dur}${ttftText}</span><button type="button" class="btn btn-sm btn-ghost ai-meta-btn" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${idx},this)">COPY</button></div></div>${aiSafeMarkdown(msg.text, false)}${srcHtml}</div>`;
     }).join("");
   }
   if (_aiLoading) {
     const modTag = _aiSelectedModel ? ` · ${esc(aiModelLabel(_aiSelectedModel))}` : "";
     const elapsed = _aiStreamStartedAt ? `${((performance.now() - _aiStreamStartedAt) / 1000).toFixed(1)}s` : "0.0s";
-    const bodyHtml = _aiStreamText
-      ? `<div class="ai-stream-plain ai-stream-cursor" id="aiStreamPlain">${esc(_aiStreamText)}</div>`
-      : `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || (_aiWebEnabled ? "Warming & thinking..." : "Analyzing live telemetry..."))}</span></div>`;
-    html += `<div class="ai-msg-bot" id="aiStreamBot"><div class="ai-msg-meta"><span style="color:#ff4d1c;font-weight:700;">Antigravity${modTag}</span><div style="display:flex;gap:8px;align-items:center;"><span id="aiStreamTimer">${elapsed}</span><button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:1px 6px;font-size:8.5px;" onclick="cancelAiRequest()">STOP</button></div></div><div id="aiStreamBody">${bodyHtml}</div></div>`;
+    const inlinePhase = _aiStreamText && _aiStreamPhase ? `<span class="ai-phase-inline" id="aiStreamPhaseInline">${esc(_aiStreamPhase)}</span>` : `<span class="ai-phase-inline" id="aiStreamPhaseInline" style="display:none;"></span>`;
+    html += `<div class="ai-msg-bot" id="aiStreamBot"><div class="ai-msg-meta" id="aiStreamMeta"><span class="ai-msg-meta-left">Antigravity${modTag}</span><div class="ai-msg-meta-right" id="aiStreamMetaRight">${inlinePhase}<span id="aiStreamTimer">${elapsed}</span><button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:1px 6px;font-size:8.5px;" onclick="cancelAiRequest()">STOP</button></div></div><div id="aiStreamBody"></div></div>`;
   }
   if (_aiError) {
-    html += `<div class="ai-error">${esc(_aiError)}</div>`;
+    const retryBtn = (!_aiLoading && _aiLastAttempt)
+      ? `<button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:2px 7px;font-size:8.5px;flex-shrink:0;" onclick="retryLastAiQuestion()">RETRY</button>`
+      : "";
+    html += `<div class="ai-error"><span class="ai-error-text">${esc(_aiError)}</span>${retryBtn}</div>`;
   }
   body.innerHTML = html;
-  body.scrollTop = body.scrollHeight;
+  if (_aiLoading) {
+    const sb = document.getElementById("aiStreamBody");
+    if (sb) {
+      if (_aiStreamText) {
+        const md = document.createElement("div");
+        md.className = "ai-md is-streaming";
+        md.id = "aiStreamMd";
+        sb.appendChild(md);
+        aiSyncMarkdownDom(md, _aiStreamText, true);
+      } else {
+        sb.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || (_aiWebEnabled ? "Warming & thinking..." : "Analyzing live telemetry..."))}</span></div>`;
+      }
+    }
+  }
+  if (keepScroll) {
+    _aiStickToBottom = true;
+    body.scrollTop = body.scrollHeight;
+  } else {
+    body.scrollTop = prevTop;
+  }
+  updateAiJumpBtn();
 }
 function isAiNearBottom(el) {
-  return !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 90);
+  return !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 64);
+}
+function cancelAiScheduledPaint() {
+  if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
+  if (_aiStreamRaf) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(_aiStreamRaf);
+    _aiStreamRaf = 0;
+  }
 }
 function flushAiStreamDom() {
-  _aiStreamFlushTimer = 0;
+  cancelAiScheduledPaint();
   _aiStreamLastPaint = performance.now();
   const body = document.getElementById("aiBody");
   const target = document.getElementById("aiStreamBody");
   if (!target) return;
-  const stick = isAiNearBottom(body);
+  const stick = _aiStickToBottom || isAiNearBottom(body);
+  const inlinePhase = document.getElementById("aiStreamPhaseInline");
   if (_aiStreamText) {
-    let plain = document.getElementById("aiStreamPlain");
-    if (!plain) {
-      target.innerHTML = `<div class="ai-stream-plain ai-stream-cursor" id="aiStreamPlain"></div>`;
-      plain = document.getElementById("aiStreamPlain");
+    let md = document.getElementById("aiStreamMd");
+    if (!md) {
+      target.innerHTML = "";
+      md = document.createElement("div");
+      md.className = "ai-md is-streaming";
+      md.id = "aiStreamMd";
+      target.appendChild(md);
     }
-    plain.textContent = _aiStreamText;
+    aiSyncMarkdownDom(md, _aiStreamText, true);
+    if (inlinePhase) {
+      const showTool = _aiStreamPhase && _aiStreamPhase !== "Thinking..." && _aiStreamPhase !== "Warming & thinking...";
+      inlinePhase.textContent = showTool ? _aiStreamPhase : "";
+      inlinePhase.style.display = showTool ? "inline" : "none";
+    }
   } else {
-    target.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || "Thinking...")}</span></div>`;
+    const phaseEl = document.getElementById("aiStreamPhase");
+    if (phaseEl) {
+      phaseEl.textContent = _aiStreamPhase || "Thinking...";
+    } else {
+      target.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || "Thinking...")}</span></div>`;
+    }
   }
   if (stick && body) body.scrollTop = body.scrollHeight;
+  updateAiJumpBtn();
 }
 function scheduleAiStreamPaint() {
   if (!_aiStreamFirstPainted && _aiStreamText) {
@@ -6050,29 +7101,95 @@ function scheduleAiStreamPaint() {
     flushAiStreamDom();
     return;
   }
+  const runPaint = () => {
+    _aiStreamFlushTimer = 0;
+    if (typeof requestAnimationFrame === "function" && !document.hidden) {
+      if (!_aiStreamRaf) {
+        _aiStreamRaf = requestAnimationFrame(() => {
+          _aiStreamRaf = 0;
+          flushAiStreamDom();
+        });
+      }
+    } else {
+      flushAiStreamDom();
+    }
+  };
   const wait = Math.max(0, 35 - (performance.now() - _aiStreamLastPaint));
   if (wait === 0) {
     if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
-    flushAiStreamDom();
-  } else if (!_aiStreamFlushTimer) {
-    _aiStreamFlushTimer = setTimeout(flushAiStreamDom, wait);
+    runPaint();
+  } else if (!_aiStreamFlushTimer && !_aiStreamRaf) {
+    _aiStreamFlushTimer = setTimeout(runPaint, wait);
   }
 }
-function copyAiMsg(idx) {
+function finalizeAiStreamDomInPlace(msg, msgIdx, errText) {
+  cancelAiScheduledPaint();
+  const body = document.getElementById("aiBody");
+  const bot = document.getElementById("aiStreamBot");
+  const sb = document.getElementById("aiStreamBody");
+  const clr = document.getElementById("btnAiClear");
+  const send = document.getElementById("btnAiSend");
+  const inp = document.getElementById("aiInput");
+  const mem = document.getElementById("aiMemBadge");
+  if (!body || !bot || !sb || !msg) return false;
+  const stick = _aiStickToBottom || isAiNearBottom(body);
+  if (clr) clr.style.display = _aiMessages.length > 0 ? "inline-flex" : "none";
+  if (mem) mem.style.display = _aiConversationId ? "inline-block" : "none";
+  if (send) send.disabled = _aiUploading;
+  if (inp) inp.disabled = false;
+
+  const metaLeft = bot.querySelector(".ai-msg-meta-left");
+  const metaRight = document.getElementById("aiStreamMetaRight");
+  if (metaLeft) metaLeft.textContent = `Antigravity${msg.model ? " · " + aiModelLabel(msg.model) : ""}`;
+  if (metaRight) {
+    const dur = msg.durationMs ? `${(Number(msg.durationMs) / 1000).toFixed(1)}s` : "";
+    const ttftText = msg.firstTokenMs != null ? ` · 1st ${(Number(msg.firstTokenMs) / 1000).toFixed(1)}s` : "";
+    metaRight.innerHTML = `${msg.webEnabled ? `<span style="color:var(--emerald);">WEB</span>` : ""}<span>${dur}${ttftText}</span><button type="button" class="btn btn-sm btn-ghost ai-meta-btn" style="padding:1px 5px;font-size:8.5px;" onclick="copyAiMsg(${msgIdx},this)">COPY</button>`;
+  }
+  let md = document.getElementById("aiStreamMd");
+  if (!md) {
+    sb.innerHTML = "";
+    md = document.createElement("div");
+    md.className = "ai-md";
+    sb.appendChild(md);
+  }
+  aiSyncMarkdownDom(md, msg.text, false);
+  const srcHtml = aiBuildSourcesHtml(msg.sources);
+  if (srcHtml) bot.insertAdjacentHTML("beforeend", srcHtml);
+  bot.removeAttribute("id");
+  sb.removeAttribute("id");
+  md.removeAttribute("id");
+  if (metaRight) metaRight.removeAttribute("id");
+  const meta = document.getElementById("aiStreamMeta");
+  if (meta) meta.removeAttribute("id");
+  if (errText) {
+    const retryBtn = _aiLastAttempt
+      ? `<button type="button" class="btn btn-sm" style="border-color:var(--rose);color:var(--rose);padding:2px 7px;font-size:8.5px;flex-shrink:0;" onclick="retryLastAiQuestion()">RETRY</button>`
+      : "";
+    body.insertAdjacentHTML("beforeend", `<div class="ai-error"><span class="ai-error-text">${esc(errText)}</span>${retryBtn}</div>`);
+  }
+  if (stick) body.scrollTop = body.scrollHeight;
+  updateAiJumpBtn();
+  return true;
+}
+function copyAiMsg(idx, btn) {
   const m = _aiMessages[idx];
   if (!m) return;
-  navigator.clipboard.writeText(m.text).then(() => toast("Copied AI answer!")).catch(() => {});
+  aiCopyText(m.text, btn, "Copied AI answer!");
 }
 function clearAiChat() {
   if (_aiLoading) cancelAiRequest();
+  cancelAiScheduledPaint();
   _aiMessages = [];
   _aiConversationId = "";
   _aiAttachments = [];
   _aiError = null;
+  _aiLastAttempt = null;
   _aiStreamText = "";
   _aiStreamPhase = "";
+  _aiStickToBottom = true;
   renderAiAttachStrip();
-  renderAiDrawer();
+  renderAiDrawer({ scrollToBottom: true });
   warmAiEngine(true);
 }
 function openAiDrawer() {
@@ -6080,7 +7197,7 @@ function openAiDrawer() {
   const b = document.getElementById("btnAskAgy");
   if (b) b.classList.add("on");
   updateAiContextChips();
-  renderAiDrawer();
+  renderAiDrawer({ scrollToBottom: true });
   if (_aiAvailable === null) checkAiStatus();
   if (!_aiModelsLoaded) loadAiModels();
   warmAiEngine(false);
@@ -6146,16 +7263,27 @@ function buildAiTelemetrySnapshot() {
   }
   return lines.join("\n");
 }
-async function sendAiQuestion(overrideText) {
+function retryLastAiQuestion() {
+  if (!_aiLastAttempt || _aiLoading) return;
+  if (_aiLastAttempt.partialPushed && _aiMessages.length && _aiMessages[_aiMessages.length - 1].role === "assistant") {
+    _aiMessages.pop();
+  }
+  sendAiQuestion(_aiLastAttempt.question, { isRetry: true, attachments: _aiLastAttempt.attachments });
+}
+async function sendAiQuestion(overrideText, opts) {
+  const isRetry = !!(opts && opts.isRetry);
   const inp = document.getElementById("aiInput");
   const q = String(overrideText != null ? overrideText : (inp ? inp.value : "")).trim();
-  const atts = _aiAttachments.slice();
+  const atts = isRetry ? ((opts && opts.attachments) || []).slice() : _aiAttachments.slice();
   if ((!q && !atts.length) || _aiLoading || _aiUploading) return;
   _aiError = null;
-  if (overrideText == null && inp) inp.value = "";
-  _aiAttachments = [];
-  renderAiAttachStrip();
-  const history = _aiMessages.slice(-6).map(m => ({ role: m.role, text: m.text }));
+  if (!isRetry && overrideText == null && inp) inp.value = "";
+  if (!isRetry) {
+    _aiAttachments = [];
+    renderAiAttachStrip();
+  }
+  const historyBase = isRetry ? _aiMessages.slice(0, -1) : _aiMessages;
+  const history = historyBase.slice(-6).map(m => ({ role: m.role, text: m.text }));
   const payload = {
     question: q || "Analyze attached file(s).",
     model: _aiSelectedModel || "",
@@ -6166,13 +7294,17 @@ async function sendAiQuestion(overrideText) {
     screenContext: { activeTab, theme: document.documentElement.getAttribute("data-theme") || "broadsheet" },
     telemetrySnapshot: buildAiTelemetrySnapshot()
   };
-  _aiMessages.push({ role: "user", text: payload.question, attachments: atts });
+  _aiLastAttempt = { question: payload.question, attachments: atts };
+  if (!isRetry) {
+    _aiMessages.push({ role: "user", text: payload.question, attachments: atts });
+  }
   _aiLoading = true;
   _aiStreamCancelled = false;
   _aiStreamText = "";
   _aiStreamFirstPainted = false;
   _aiStreamLastPaint = 0;
-  if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
+  _aiStickToBottom = true;
+  cancelAiScheduledPaint();
   _aiStreamPhase = "Thinking...";
   _aiStreamStartedAt = performance.now();
   if (_aiStreamTimer) clearInterval(_aiStreamTimer);
@@ -6180,9 +7312,11 @@ async function sendAiQuestion(overrideText) {
     const el = document.getElementById("aiStreamTimer");
     if (el && _aiStreamStartedAt) el.textContent = `${((performance.now() - _aiStreamStartedAt) / 1000).toFixed(1)}s`;
   }, 100);
-  renderAiDrawer();
+  renderAiDrawer({ scrollToBottom: true });
 
   let doneMsg = null;
+  let finalizedMsg = null;
+  let errToShow = null;
   try {
     _aiStreamAbort = new AbortController();
     const res = await fetch("/api/ai/ask-stream", {
@@ -6201,56 +7335,66 @@ async function sendAiQuestion(overrideText) {
       const dec = new TextDecoder("utf-8");
       let buf = "";
       let streamErr = null;
+      const processSseFrame = (chunk) => {
+        let evtName = "message";
+        const dataLines = [];
+        for (const rawLine of chunk.split(/\r?\n/)) {
+          if (rawLine.startsWith("event:")) evtName = rawLine.slice(6).trim();
+          else if (rawLine.startsWith("data:")) dataLines.push(rawLine.slice(5).trim());
+        }
+        if (!dataLines.length) return;
+        let obj = null;
+        try { obj = JSON.parse(dataLines.join("\n")); } catch { return; }
+        if (evtName === "status") {
+          if (obj.conversationId) _aiConversationId = obj.conversationId;
+          if (obj.phase) _aiStreamPhase = obj.phase;
+          scheduleAiStreamPaint();
+        } else if (evtName === "delta") {
+          if (obj.text) {
+            _aiStreamText += obj.text;
+            scheduleAiStreamPaint();
+          }
+        } else if (evtName === "done") {
+          doneMsg = obj;
+        } else if (evtName === "error") {
+          streamErr = new Error(obj.message || "Local Antigravity request failed.");
+        }
+      };
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          buf += dec.decode();
+          break;
+        }
         buf += dec.decode(value, { stream: true });
+        if (buf.indexOf("\r\n") >= 0) buf = buf.replace(/\r\n/g, "\n");
         let sep;
         while ((sep = buf.indexOf("\n\n")) >= 0) {
           const chunk = buf.slice(0, sep);
           buf = buf.slice(sep + 2);
-          let evtName = "message";
-          const dataLines = [];
-          for (const rawLine of chunk.split(/\r?\n/)) {
-            if (rawLine.startsWith("event:")) evtName = rawLine.slice(6).trim();
-            else if (rawLine.startsWith("data:")) dataLines.push(rawLine.slice(5).trim());
-          }
-          if (!dataLines.length) continue;
-          let obj = null;
-          try { obj = JSON.parse(dataLines.join("\n")); } catch { continue; }
-          if (evtName === "status") {
-            if (obj.conversationId) _aiConversationId = obj.conversationId;
-            if (obj.phase) _aiStreamPhase = obj.phase;
-            if (!_aiStreamText) scheduleAiStreamPaint();
-          } else if (evtName === "delta") {
-            if (obj.text) {
-              _aiStreamText += obj.text;
-              scheduleAiStreamPaint();
-            }
-          } else if (evtName === "done") {
-            doneMsg = obj;
-          } else if (evtName === "error") {
-            streamErr = new Error(obj.message || "Local Antigravity request failed.");
-          }
+          processSseFrame(chunk);
         }
       }
+      if (buf.trim()) processSseFrame(buf);
       if (streamErr) throw streamErr;
     }
     if (!doneMsg || !doneMsg.ok) {
       if (_aiStreamText.trim()) {
-        _aiMessages.push({
+        finalizedMsg = {
           role: "assistant",
           text: _aiStreamText.trim(),
           webEnabled: _aiWebEnabled,
           durationMs: Math.round(performance.now() - _aiStreamStartedAt),
           model: _aiSelectedModel
-        });
+        };
+        _aiMessages.push(finalizedMsg);
+        _aiLastAttempt = null;
       } else {
         throw new Error((doneMsg && doneMsg.message) || "Local Antigravity returned no response.");
       }
     } else {
       if (doneMsg.conversationId) _aiConversationId = doneMsg.conversationId;
-      _aiMessages.push({
+      finalizedMsg = {
         role: "assistant",
         text: doneMsg.answer,
         images: doneMsg.images || [],
@@ -6259,30 +7403,47 @@ async function sendAiQuestion(overrideText) {
         durationMs: doneMsg.durationMs,
         firstTokenMs: doneMsg.firstTokenMs,
         model: doneMsg.model || _aiSelectedModel
-      });
+      };
+      _aiMessages.push(finalizedMsg);
+      _aiLastAttempt = null;
     }
   } catch (e) {
     if (_aiStreamCancelled || (e && e.name === "AbortError")) {
       if (_aiStreamText.trim()) {
-        _aiMessages.push({
+        finalizedMsg = {
           role: "assistant",
           text: _aiStreamText.trim() + "\n\n*(Stopped)*",
           webEnabled: _aiWebEnabled,
           durationMs: Math.round(performance.now() - _aiStreamStartedAt),
           model: _aiSelectedModel
-        });
+        };
+        _aiMessages.push(finalizedMsg);
       }
     } else {
-      _aiError = (e && e.message) || "Failed querying local agy.exe.";
+      errToShow = (e && e.message) || "Failed querying local agy.exe.";
+      _aiError = errToShow;
+      if (_aiStreamText.trim()) {
+        finalizedMsg = {
+          role: "assistant",
+          text: _aiStreamText.trim(),
+          webEnabled: _aiWebEnabled,
+          durationMs: Math.round(performance.now() - _aiStreamStartedAt),
+          model: _aiSelectedModel
+        };
+        _aiMessages.push(finalizedMsg);
+        if (_aiLastAttempt) _aiLastAttempt.partialPushed = true;
+      }
     }
   } finally {
     if (_aiStreamTimer) { clearInterval(_aiStreamTimer); _aiStreamTimer = null; }
-    if (_aiStreamFlushTimer) { clearTimeout(_aiStreamFlushTimer); _aiStreamFlushTimer = 0; }
+    cancelAiScheduledPaint();
     _aiStreamAbort = null;
+    _aiLoading = false;
+    const inPlaceOk = finalizedMsg ? finalizeAiStreamDomInPlace(finalizedMsg, _aiMessages.length - 1, errToShow) : false;
     _aiStreamText = "";
     _aiStreamPhase = "";
-    _aiLoading = false;
-    renderAiDrawer();
+    if (!inPlaceOk) renderAiDrawer();
+    else updateAiJumpBtn();
   }
 }
 function askAgy(prompt) {
