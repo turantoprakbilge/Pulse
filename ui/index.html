@@ -22,6 +22,7 @@
      ========================================================================== */
   :root,
   html[data-theme="broadsheet"] {
+    color-scheme: light;
     --bg: #f2eee4;
     --bg-dot: rgba(21, 20, 18, 0.055);
     --bg-elev: #ebe6d9;
@@ -77,6 +78,7 @@
   }
 
   html[data-theme="carbon"] {
+    color-scheme: dark;
     --bg: #0f0f0e;
     --bg-dot: rgba(244, 241, 234, 0.045);
     --bg-elev: #151513;
@@ -200,7 +202,7 @@
   .hw-deck .drive-item { background: #0c0c0b; border-color: #292724; }
   .hw-deck .btn { background: #1d1c1a; border-color: #35322e; color: #d8d3c8; box-shadow: 0 2px 0 #070706; }
   .hw-deck .btn:hover { background: #272522; border-color: #545049; color: #f4f1ea; }
-  .hw-deck .btn-primary { background: #ff4d1c; border-color: #0e0e0d; color: #faf7f0; box-shadow: 0 2px 0 #7a2007; }
+  .hw-deck .btn-primary { background: #ff4d1c; border-color: #0e0e0d; color: #0e0e0d; box-shadow: 0 2px 0 #7a2007; }
   .hw-deck .energy-kpi { background: #0c0c0b; border-color: #292724; }
   .hw-deck .energy-kpi-k { color: #8e897e; }
   .hw-deck .energy-kpi-s { color: #9e988c; }
@@ -346,7 +348,7 @@
   .nav-btn.active .nav-key { color: inherit; border-color: rgba(255,255,255,0.22); opacity: 0.78; }
   .nav-badge {
     margin-left: auto; font-size: 9.5px; font-weight: 700; font-family: var(--mono);
-    color: #faf7f0; background: #ff4d1c; padding: 0 5px; font-variant-numeric: tabular-nums;
+    color: #0e0e0d; background: #ff4d1c; padding: 0 5px; font-variant-numeric: tabular-nums;
   }
   .nav-btn.nav-hidden { display: none; }
 
@@ -379,7 +381,7 @@
 
   .conn-banner {
     display: none; padding: 7px 18px;
-    background: #ff4d1c; border-bottom: 1px solid #151412; color: #faf7f0;
+    background: #ff4d1c; border-bottom: 1px solid #151412; color: #0e0e0d;
     font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
     text-align: center;
   }
@@ -411,12 +413,26 @@
   }
   .ticker-badge {
     z-index: 2; display: flex; height: 100%; flex-shrink: 0; align-items: center; gap: 6px;
-    background: #ff4d1c; color: #faf7f0; padding: 0 11px;
+    background: #ff4d1c; color: #0e0e0d; padding: 0 11px;
     font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
   }
   .ticker-viewport { position: relative; flex: 1; overflow: hidden; }
   .ticker-track { display: flex; width: max-content; align-items: center; animation: pulseTicker 48s linear infinite; }
-  .ticker-track:hover { animation-play-state: paused; }
+  .signal-ticker:hover .ticker-track,
+  .signal-ticker:focus-within .ticker-track,
+  .signal-ticker.is-paused .ticker-track { animation-play-state: paused; }
+  .ticker-pause-btn {
+    z-index: 2; display: inline-flex; height: 100%; width: 28px; flex-shrink: 0;
+    align-items: center; justify-content: center;
+    background: transparent; color: #b8b2a6; border: none;
+    border-right: 1px solid rgba(244, 241, 234, 0.14);
+    cursor: pointer; padding: 0;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .ticker-pause-btn:hover { background: rgba(244, 241, 234, 0.10); color: #faf7f0; }
+  .ticker-pause-btn:focus-visible { outline: 2px solid #ff4d1c; outline-offset: -2px; color: #faf7f0; }
+  .signal-ticker.is-paused .ticker-pause-btn { color: #ff6e40; }
+  .signal-ticker.is-paused .ticker-badge .led-dot { animation: none; opacity: 0.55; }
   .tk-item {
     display: inline-flex; align-items: center; gap: 7px; margin: 0 18px;
     white-space: nowrap; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.06em;
@@ -430,7 +446,7 @@
     flex: 1; overflow-y: auto; padding: 18px 20px 44px;
     overscroll-behavior: contain;
   }
-  .tab { display: none; max-width: 1580px; margin: 0 auto; animation: fadeIn 0.2s ease-out; }
+  .tab { display: none; max-width: 1580px; margin: 0 auto; }
   .tab.active { display: block; }
 
   /* ==========================================================================
@@ -455,7 +471,7 @@
   .btn-primary {
     border: 1px solid #151412;
     background-color: #ff4d1c;
-    color: #faf7f0;
+    color: #0e0e0d;
     font-weight: 700;
     box-shadow: 0 2px 0 #8a2408;
   }
@@ -751,6 +767,7 @@
     padding: 5px 10px; border: 1px solid var(--rule); background: var(--bg);
     color: var(--ink); font-family: var(--mono); font-size: 10px; font-weight: 600;
     letter-spacing: 0.05em; cursor: pointer; box-shadow: 0 2px 0 var(--shadow-key);
+    transition: transform 80ms ease, box-shadow 80ms ease, background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
   .chip:hover { background: var(--accent); color: #faf7f0; border-color: #151412; }
   .chip:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--shadow-key); }
@@ -871,7 +888,7 @@
     cursor: pointer; text-align: center;
     transition: transform 70ms ease, box-shadow 70ms ease, background 100ms ease;
   }
-  .synth-pad:hover { background: #ff4d1c; color: #faf7f0; border-color: #151412; }
+  .synth-pad:hover { background: #ff4d1c; color: #0e0e0d; border-color: #151412; }
   .synth-pad:active { transform: translateY(2px); box-shadow: 0 1px 0 #070706; }
 
   .game-box {
@@ -1258,13 +1275,437 @@
   .sys-scope-svg { width: 100%; height: 64px; display: block; overflow: visible; }
   .sys-scope-grid line { stroke: rgba(244, 241, 234, 0.08); stroke-width: 1; stroke-dasharray: 2 4; }
   .sys-scope-trace { fill: none; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+
+  /* ==========================================================================
+     SysDeck Unified Smooth Motion & Tactile Control Layer
+     ========================================================================== */
+  :root {
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
+    interpolate-size: allow-keywords;
+  }
+
+  @keyframes sysToastIn {
+    from { opacity: 0; translate: 18px 0; scale: 0.96; }
+    to { opacity: 1; translate: 0 0; scale: 1; }
+  }
+  @keyframes sysCardRise {
+    from { opacity: 0; translate: 0 8px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes sysIndicatorIn {
+    from { scale: 1 0.25; opacity: 0.4; }
+    to { scale: 1 1; opacity: 1; }
+  }
+
+  /* Tactile buttons, sidebar nav & mode cards */
+  .btn, .cmd-trigger, .nav-btn, .mode-card, .sys-thermal-pill, .clip-card, .palette-item,
+  .dock-btn, .action-tile, .synth-pad, .aff-btn, .ai-quick-btn, .ai-jump-btn, .ai-src-pill,
+  select.input, select.rate-sel, select.ai-model-sel {
+    transition:
+      transform 110ms var(--ease-calm),
+      translate 140ms var(--ease-calm),
+      scale 110ms var(--ease-calm),
+      box-shadow 110ms var(--ease-calm),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+  select.input:hover, select.rate-sel:hover, select.ai-model-sel:hover { border-color: var(--accent); }
+  .btn { position: relative; overflow: hidden; }
+  .btn:active:not(:disabled), .cmd-trigger:active, .mode-card:active,
+  .action-tile:active, .synth-pad:active { scale: 0.985; }
+  .dock-btn:active, .aff-btn:active, .ai-quick-btn:active, .ai-jump-btn:active { scale: 0.97; }
+  .btn-primary::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(110deg, transparent 22%, rgba(255,255,255,0.24) 50%, transparent 78%);
+    translate: -120% 0;
+  }
+  .btn-primary:hover:not(:disabled)::after {
+    translate: 120% 0;
+    transition: translate 520ms var(--ease-out-expo);
+  }
+  .nav-btn:hover:not(.active) { translate: 2px 0; }
+  .nav-btn:active { scale: 0.985; }
+  .nav-btn.active::before {
+    transform-origin: center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-btn.active::before { animation: sysIndicatorIn 220ms var(--ease-out-expo) both; }
+  }
+  .mode-card:hover { translate: 0 -1.5px; }
+  .clip-card:hover { border-color: var(--accent); translate: 0 -1px; }
+  .palette-item:active { scale: 0.99; }
+  .theme-dot { transition: transform 140ms var(--ease-spring), outline-color 120ms ease; }
+  .theme-dot:active { transform: scale(0.92); }
+  tbody tr { transition: background-color 110ms ease, box-shadow 110ms ease; }
+  tbody tr:hover { box-shadow: inset 2.5px 0 0 var(--accent); }
+
+  /* Crisp focus-visible ring */
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Animated slide-over drawers (incl. AI Copilot .ai-backdrop), command palette, modals, HUD & lightbox (exit faster than enter) */
+  .drawer-backdrop,
+  .ai-backdrop {
+    opacity: 0;
+    transition-property: opacity, display;
+    transition-duration: 165ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+  .drawer-backdrop .drawer,
+  .ai-backdrop .ai-drawer {
+    translate: 34px 0;
+    opacity: 0;
+    transition: translate 165ms ease-in, opacity 130ms ease;
+  }
+  .drawer-backdrop.open,
+  .ai-backdrop.open {
+    opacity: 1;
+    transition-duration: 220ms;
+  }
+  .drawer-backdrop.open .drawer,
+  .ai-backdrop.open .ai-drawer {
+    translate: 0 0;
+    opacity: 1;
+    transition: translate 250ms var(--ease-out-expo), opacity 200ms ease;
+  }
+  @starting-style {
+    .drawer-backdrop.open,
+    .ai-backdrop.open { opacity: 0; }
+    .drawer-backdrop.open .drawer,
+    .ai-backdrop.open .ai-drawer { translate: 34px 0; opacity: 0; }
+  }
+
+  .hud-overlay {
+    opacity: 0;
+    transition-property: opacity, display;
+    transition-duration: 180ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+  .hud-overlay.open {
+    opacity: 1;
+    transition-duration: 240ms;
+  }
+  @starting-style {
+    .hud-overlay.open { opacity: 0; }
+  }
+
+  .vamp-banner {
+    opacity: 0;
+    translate: 0 -4px;
+    transition-property: opacity, translate, display;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out-expo);
+    transition-behavior: allow-discrete;
+  }
+  .vamp-banner.show {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 220ms;
+  }
+  @starting-style {
+    .vamp-banner.show { opacity: 0; translate: 0 -4px; }
+  }
+
+  .privacy-pill {
+    opacity: 0;
+    scale: 0.94;
+    transition-property: opacity, scale, display;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-out-expo);
+    transition-behavior: allow-discrete;
+  }
+  .privacy-pill.active {
+    opacity: 1;
+    scale: 1;
+    transition-duration: 200ms;
+  }
+  @starting-style {
+    .privacy-pill.active { opacity: 0; scale: 0.94; }
+  }
+
+  dialog.ai-lightbox {
+    opacity: 0;
+    scale: 0.96;
+    transition-property: opacity, scale, display, overlay;
+    transition-duration: 145ms;
+    transition-timing-function: ease-in;
+    transition-behavior: allow-discrete;
+  }
+  dialog.ai-lightbox::backdrop {
+    background: rgba(0, 0, 0, 0);
+    transition-property: background-color, display, overlay;
+    transition-duration: 145ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+  dialog.ai-lightbox[open] {
+    opacity: 1;
+    scale: 1;
+    transition-duration: 210ms;
+    transition-timing-function: var(--ease-out-expo);
+  }
+  dialog.ai-lightbox[open]::backdrop {
+    background: rgba(0, 0, 0, 0.8);
+    transition-duration: 210ms;
+  }
+  @starting-style {
+    dialog.ai-lightbox[open] { opacity: 0; scale: 0.96; }
+    dialog.ai-lightbox[open]::backdrop { background: rgba(0, 0, 0, 0); }
+  }
+
+  .toast.is-leaving {
+    animation: none;
+    opacity: 0;
+    translate: 14px 0;
+    scale: 0.96;
+    transition: opacity 150ms ease-in, translate 150ms ease-in, scale 150ms ease-in;
+  }
+
+  .palette-backdrop {
+    opacity: 0;
+    transition-property: opacity, display;
+    transition-duration: 145ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+  .palette-backdrop .palette {
+    translate: 0 -10px;
+    scale: 0.97;
+    opacity: 0;
+    transition: translate 145ms ease-in, scale 145ms ease-in, opacity 120ms ease;
+  }
+  .palette-backdrop.open {
+    opacity: 1;
+    transition-duration: 190ms;
+  }
+  .palette-backdrop.open .palette {
+    translate: 0 0;
+    scale: 1;
+    opacity: 1;
+    transition: translate 220ms var(--ease-out-expo), scale 220ms var(--ease-out-expo), opacity 180ms ease;
+  }
+  @starting-style {
+    .palette-backdrop.open { opacity: 0; }
+    .palette-backdrop.open .palette { translate: 0 -10px; scale: 0.97; opacity: 0; }
+  }
+
+  .modal-backdrop {
+    opacity: 0;
+    transition-property: opacity, display;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+  .modal-backdrop .modal {
+    translate: 0 10px;
+    scale: 0.96;
+    opacity: 0;
+    transition: translate 150ms ease-in, scale 150ms ease-in, opacity 120ms ease;
+  }
+  .modal-backdrop.open {
+    opacity: 1;
+    transition-duration: 200ms;
+  }
+  .modal-backdrop.open .modal {
+    translate: 0 0;
+    scale: 1;
+    opacity: 1;
+    transition: translate 220ms var(--ease-out-expo), scale 220ms var(--ease-out-expo), opacity 180ms ease;
+  }
+  @starting-style {
+    .modal-backdrop.open { opacity: 0; }
+    .modal-backdrop.open .modal { translate: 0 10px; scale: 0.96; opacity: 0; }
+  }
+
+  /* Smooth <details> accordions (separate transition-behavior per MWG) */
+  @supports selector(::details-content) {
+    details::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow: hidden;
+      transition-property: block-size, opacity, content-visibility;
+      transition-duration: 175ms;
+      transition-timing-function: var(--ease-out-expo);
+      transition-behavior: allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition-duration: 240ms;
+    }
+  }
+
+  /* Animated <select> dropdown picker (incl. dark AI drawer .ai-model-sel) */
+  @supports (appearance: base-select) {
+    select.input, select.rate-sel, select.ai-model-sel,
+    select.input::picker(select), select.rate-sel::picker(select), select.ai-model-sel::picker(select) {
+      appearance: base-select;
+    }
+    select.input, select.rate-sel, select.ai-model-sel {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    select.input::picker-icon, select.rate-sel::picker-icon, select.ai-model-sel::picker-icon {
+      transition: rotate 220ms var(--ease-out-expo);
+    }
+    select.input:open::picker-icon, select.rate-sel:open::picker-icon, select.ai-model-sel:open::picker-icon {
+      rotate: 180deg;
+    }
+    select.input::picker(select), select.rate-sel::picker(select), select.ai-model-sel::picker(select) {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1.5px solid var(--rule);
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.25), 0 16px 32px rgba(0, 0, 0, 0.3);
+      padding: 4px;
+      margin-block: 4px;
+      min-width: anchor-size(width);
+      max-height: 280px;
+      overflow-y: auto;
+      opacity: 0;
+      translate: 0 -6px;
+      scale: 0.98;
+      transform-origin: top center;
+      transition-property: display, overlay, opacity, translate, scale;
+      transition-duration: 130ms;
+      transition-timing-function: ease-in;
+      transition-behavior: allow-discrete;
+    }
+    select.input:open::picker(select), select.rate-sel:open::picker(select), select.ai-model-sel:open::picker(select) {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+      transition-duration: 190ms;
+      transition-timing-function: var(--ease-out-expo);
+    }
+    @starting-style {
+      select.input:open::picker(select), select.rate-sel:open::picker(select), select.ai-model-sel:open::picker(select) {
+        opacity: 0;
+        translate: 0 -6px;
+        scale: 0.98;
+      }
+    }
+    select.input option, select.rate-sel option, select.ai-model-sel option {
+      padding: 5px 9px;
+      cursor: pointer;
+      color: var(--ink);
+      background: transparent;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+    select.input option:hover, select.rate-sel option:hover {
+      background: var(--surface-hover);
+    }
+    select.input option:checked, select.rate-sel option:checked {
+      font-weight: 700;
+      background: var(--accent-glow);
+      color: var(--accent);
+    }
+    /* Keep dark AI drawer & dark hardware-deck pickers dark in both broadsheet & carbon themes */
+    select.ai-model-sel::picker-icon,
+    .hw-deck select.input::picker-icon { color: #a7a093; }
+    select.ai-model-sel::picker(select),
+    .hw-deck select.input::picker(select) {
+      background: #171614;
+      color: #f4f1ea;
+      border-color: #35322e;
+    }
+    select.ai-model-sel option,
+    .hw-deck select.input option { color: #f4f1ea; }
+    select.ai-model-sel option:hover,
+    .hw-deck select.input option:hover { background: #262421; }
+    select.ai-model-sel option:checked,
+    .hw-deck select.input option:checked { background: rgba(255, 87, 34, 0.22); color: #ff8a65; }
+  }
+
+  /* Smooth toast & staggered card arrivals */
+  @media (prefers-reduced-motion: no-preference) {
+    .toast { animation: sysToastIn 240ms var(--ease-out-expo) backwards; }
+    .tab.active { animation: sysCardRise 200ms var(--ease-out-expo) both; }
+    .tab.active > .grid-4 > *,
+    .tab.active > .grid-3 > *,
+    .tab.active > .grid-2 > * {
+      animation: sysCardRise 260ms var(--ease-out-expo) both;
+    }
+    @supports (animation-delay: calc(sibling-index() * 0.1s)) {
+      .tab.active > .grid-4 > *,
+      .tab.active > .grid-3 > *,
+      .tab.active > .grid-2 > * {
+        animation-delay: calc(min(sibling-index() - 1, 6) * 32ms);
+      }
+    }
+    @supports not (animation-delay: calc(sibling-index() * 0.1s)) {
+      .tab.active > .grid-4 > *:nth-child(2),
+      .tab.active > .grid-3 > *:nth-child(2),
+      .tab.active > .grid-2 > *:nth-child(2) { animation-delay: 35ms; }
+      .tab.active > .grid-4 > *:nth-child(3),
+      .tab.active > .grid-3 > *:nth-child(3) { animation-delay: 70ms; }
+      .tab.active > .grid-4 > *:nth-child(4) { animation-delay: 105ms; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab, .tab.active, .tab.active > .grid-4 > *, .tab.active > .grid-3 > *, .tab.active > .grid-2 > *, .toast {
+      animation: none;
+    }
+    .btn:hover:not(:disabled), .cmd-trigger:hover, .nav-btn:hover:not(.active), .mode-card:hover, .clip-card:hover,
+    .tm-box:hover, .theme-dot:hover {
+      translate: none;
+      transform: none;
+    }
+    .btn:active:not(:disabled), .cmd-trigger:active, .mode-card:active, .nav-btn:active, .palette-item:active, .theme-dot:active,
+    .dock-btn:active, .action-tile:active, .synth-pad:active, .aff-btn:active, .ai-quick-btn:active, .ai-jump-btn:active, .chip:active {
+      scale: none;
+      translate: none;
+      transform: none;
+    }
+    .btn-primary::after { display: none; }
+    .floating-dock { transition: opacity 120ms ease; }
+    .drawer-backdrop, .drawer-backdrop.open, .ai-backdrop, .ai-backdrop.open,
+    .palette-backdrop, .palette-backdrop.open, .modal-backdrop, .modal-backdrop.open,
+    .hud-overlay, .hud-overlay.open, .vamp-banner, .vamp-banner.show,
+    .privacy-pill, .privacy-pill.active, dialog.ai-lightbox, dialog.ai-lightbox[open],
+    .drawer-backdrop .drawer, .drawer-backdrop.open .drawer,
+    .ai-backdrop .ai-drawer, .ai-backdrop.open .ai-drawer,
+    .palette-backdrop .palette, .palette-backdrop.open .palette,
+    .modal-backdrop .modal, .modal-backdrop.open .modal,
+    .toast.is-leaving {
+      translate: none;
+      scale: none;
+      transition-duration: 105ms;
+    }
+    @starting-style {
+      .drawer-backdrop.open .drawer, .ai-backdrop.open .ai-drawer,
+      .palette-backdrop.open .palette, .modal-backdrop.open .modal,
+      .vamp-banner.show, .privacy-pill.active, dialog.ai-lightbox[open] {
+        translate: none;
+        scale: none;
+      }
+    }
+    .nav-btn.active::before, .energy-flow-line, .led-dot, .live-dot, .ticker-track, .privacy-dot, .ai-led, .ai-code-live, .ai-cursor-host::after { animation: none; }
+    .ticker-viewport { overflow-x: auto; }
+    details::details-content, details[open]::details-content { transition: none; }
+    select.input::picker-icon, select.rate-sel::picker-icon, select.ai-model-sel::picker-icon { transition: none; }
+    select.input::picker(select), select.input:open::picker(select),
+    select.rate-sel::picker(select), select.rate-sel:open::picker(select),
+    select.ai-model-sel::picker(select), select.ai-model-sel:open::picker(select) { translate: none; scale: none; transition-duration: 100ms; }
+    .bar-fill, .core-fill, .ring-fill { transition: none; }
+  }
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar">
     <div class="brand">
-      <img src="/favicon.png" alt="SysDeck" style="width:36px;height:36px;border-radius:9px;display:block;flex-shrink:0;" />
+      <img src="/favicon.png" alt="SysDeck" style="width:36px;height:36px;border-radius:9px;display:block;flex-shrink:0;" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 36 36%22%3E%3Crect width=%2236%22 height=%2236%22 rx=%229%22 fill=%22%23151412%22/%3E%3Cpolyline points=%226,20 12,20 15,10 20,26 23,16 26,20 30,20%22 fill=%22none%22 stroke=%22%23ff4d1c%22 stroke-width=%222.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E';" />
       <div class="brand-text">
         <div class="brand-title">SysDeck <span class="ver-tag">SYS</span></div>
         <div class="brand-sub"><span class="led-dot" style="width:5px;height:5px;"></span><span id="brandEdition">INSTRUMENT DECK</span></div>
@@ -1277,7 +1718,7 @@
       <span class="cmd-kbd">Ctrl K</span>
     </button>
     <div class="nav-search-wrap">
-      <input class="nav-search" id="navSearch" type="text" placeholder="Filter index..." oninput="filterNavItems(this.value)" />
+      <input class="nav-search" id="navSearch" type="text" aria-label="Filter navigation index" placeholder="Filter index…" oninput="filterNavItems(this.value)" />
     </div>
 
     <nav class="nav">
@@ -1368,7 +1809,7 @@
 
       <div class="host-pill">
         <div class="host-name"><span class="live-dot"></span><span id="hostName">—</span><span class="pill" id="adminBadge" style="margin-left:auto;font-size:8.5px;padding:1px 4px;">USER</span></div>
-        <div class="host-meta" id="hostCpu">Connecting...</div>
+        <div class="host-meta" id="hostCpu">Connecting…</div>
       </div>
 
       <button class="btn btn-amber btn-sm" id="btnElevate" style="width:100%;justify-content:center;" onclick="elevateApp()">Elevate / Admin</button>
@@ -1377,10 +1818,10 @@
   </aside>
 
   <div class="main">
-    <div class="conn-banner" id="connBanner">Reconnecting to SysDeck backend... (If you updated SysDeck, relaunch from your Desktop shortcut.)</div>
+    <div class="conn-banner" id="connBanner">Reconnecting to SysDeck backend… (If you updated SysDeck, relaunch from your Desktop shortcut.)</div>
     <header class="topbar">
       <div class="topbar-left">
-        <button class="btn btn-sm" id="btnCompactNav" onclick="toggleSidebarCompact()" title="Collapse / expand index rail">☰</button>
+        <button class="btn btn-sm" id="btnCompactNav" onclick="toggleSidebarCompact()" title="Collapse / expand index rail" aria-label="Collapse or expand index rail">☰</button>
         <div>
           <h1 class="page-title" id="pageTitle">Command Deck</h1>
           <span class="page-sub" id="pageSub">Live telemetry // hardware controls</span>
@@ -1408,7 +1849,11 @@
 
     <!-- Live Hardware Telemetry Wire (SignalDeck SignalTicker) -->
     <div class="signal-ticker" id="signalTicker" aria-label="Live telemetry ticker">
-      <div class="ticker-badge"><span class="led-dot" style="background:#faf7f0;width:5px;height:5px;"></span>LIVE</div>
+      <div class="ticker-badge"><span class="led-dot" style="background:#0e0e0d;width:5px;height:5px;"></span><span id="tickerBadgeText">LIVE</span></div>
+      <button type="button" class="ticker-pause-btn" id="tickerPauseBtn" aria-pressed="false" aria-label="Pause live telemetry ticker" title="Pause live telemetry ticker" onclick="toggleTickerPause()">
+        <svg id="tickerIconPause" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.2" height="16" rx="1"/><rect x="13.8" y="4" width="4.2" height="16" rx="1"/></svg>
+        <svg id="tickerIconPlay" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none;"><path d="M7 4.5v15l12-7.5z"/></svg>
+      </button>
       <div class="ticker-viewport">
         <div class="ticker-track" id="tickerTrack">
           <span class="tk-item"><span class="tk-dot" style="background:#ff4d1c;"></span><span class="tk-tag" style="color:#ff4d1c;">SYSDECK</span><span class="tk-val">Initializing telemetry wire…</span></span>
@@ -1424,7 +1869,7 @@
           <div class="status-banner" id="healthBanner">
             <div>
               <div class="status-banner-title" id="healthTitle">System Running Smoothly</div>
-              <div class="status-banner-sub" id="healthSub">Gathering live Windows telemetry...</div>
+              <div class="status-banner-sub" id="healthSub">Gathering live Windows telemetry…</div>
             </div>
             <div style="display:flex;gap:7px;">
               <button class="btn btn-sm btn-ai" onclick="askAgy('Diagnose my current PC status (CPU, RAM, thermals, wattage, battery, and active processes). Is anything abnormal, and what should I do next?')">ASK AGY</button>
@@ -1440,7 +1885,7 @@
                 <span class="led-dot"></span>
                 <span>Hardware Instrument Deck // Live Telemetry</span>
               </div>
-              <span class="hw-sub" id="coreSummary">Sampling logical cores...</span>
+              <span class="hw-sub" id="coreSummary">Sampling logical cores…</span>
             </div>
 
             <div class="grid-4" style="margin-bottom:12px;">
@@ -1582,7 +2027,7 @@
               </div>
               <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;">
                 <div class="bench-num" style="color:#f59e0b;font-size:32px;" id="pwrWattsVal">— W</div>
-                <div style="font-size:10.5px;color:#9e988c;font-family:var(--mono);" id="pwrMetaLine">Waiting for battery sensor...</div>
+                <div style="font-size:10.5px;color:#9e988c;font-family:var(--mono);" id="pwrMetaLine">Waiting for battery sensor…</div>
               </div>
               <div class="hw-well" style="padding:8px;">
                 <div class="chart-box" style="height:102px;"><canvas id="wattTempChart"></canvas></div>
@@ -1623,7 +2068,7 @@
               <div style="font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:7px;" id="pwrSubTitle">CPU Package Sub-Rails (included in PKG — not double-counted)</div>
               <div id="pwrSubGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;"></div>
             </div>
-            <div style="font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);" id="pwrBdNote">Sampling power telemetry...</div>
+            <div style="font-family:var(--mono);font-size:9.5px;color:var(--ink-muted);" id="pwrBdNote">Sampling power telemetry…</div>
             <div id="srumPanel" style="display:none;border-top:1px solid var(--rule-soft);padding-top:10px;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
                 <span class="card-title">Top Energy Apps (Windows SRUM History)</span>
@@ -1678,7 +2123,7 @@
                 </button>
                 <button class="action-tile" onclick="confirmEmptyRecycle()">
                   <div class="action-tile-head"><span>Empty Recycle Bin</span><span class="pill amber" id="rbSizePill">…</span></div>
-                  <div class="action-tile-meta" id="rbMeta">Checking...</div>
+                  <div class="action-tile-meta" id="rbMeta">Checking…</div>
                 </button>
                 <button class="action-tile" onclick="runFlushDns()">
                   <div class="action-tile-head"><span>Flush DNS Cache</span><span class="pill green">Instant</span></div>
@@ -1737,7 +2182,7 @@
                 <button class="btn btn-sm btn-ai" style="margin-top:6px;align-self:flex-start;" onclick="askAgySelectedRail()">ASK AGY // RAIL</button>
               </div>
             </div>
-            <div class="hw-sub" id="elFlowNote">Sampling live energy flow...</div>
+            <div class="hw-sub" id="elFlowNote">Sampling live energy flow…</div>
           </div>
 
           <div class="grid-2">
@@ -1745,7 +2190,7 @@
               <div class="card-head" style="margin-bottom:0;">
                 <div>
                   <span class="card-title">Battery Trip Computer</span>
-                  <div style="font-size:11px;color:var(--text-muted);" id="tripModeSub">Waiting for telemetry...</div>
+                  <div style="font-size:11px;color:var(--text-muted);" id="tripModeSub">Waiting for telemetry…</div>
                 </div>
                 <button class="btn btn-sm" onclick="resetTrip()">Reset Trip</button>
               </div>
@@ -1765,7 +2210,7 @@
                 <button class="btn btn-sm" onclick="openDisplaySettings()">Display Settings</button>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <div class="energy-kpi"><div class="energy-kpi-k">Current Mode</div><div class="energy-kpi-v" id="dispResHz" style="font-size:17px;color:var(--emerald);">—</div><div class="energy-kpi-s" id="dispHzTip">Checking panel refresh rate...</div></div>
+                <div class="energy-kpi"><div class="energy-kpi-k">Current Mode</div><div class="energy-kpi-v" id="dispResHz" style="font-size:17px;color:var(--emerald);">—</div><div class="energy-kpi-s" id="dispHzTip">Checking panel refresh rate…</div></div>
                 <div class="energy-kpi"><div class="energy-kpi-k">Est. Savings</div><div class="energy-kpi-v" id="dispSaveW" style="font-size:17px;color:var(--amber);">— W</div><div class="energy-kpi-s">60 Hz + OLED dark scene</div></div>
               </div>
               <div style="font-size:11.5px;color:var(--text-dim);">Tip: Dark/black Lively Wallpaper OLED scenes cut emissive pixel power significantly compared to bright white desktops, especially at 60%+ brightness.</div>
@@ -1886,7 +2331,7 @@
                 <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Direct Windows kernel power knobs (Intel, AMD &amp; Snapdragon ARM64) — safe, no Admin required.</div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill muted" id="cpuPowerLinePill">Checking...</span>
+                <span class="pill muted" id="cpuPowerLinePill">Checking…</span>
                 <span class="pill amber" id="cpuEnergySaverPill" style="display:none;">Energy Saver Override</span>
                 <button class="btn btn-sm" id="cpuTargetAc" onclick="setCpuTarget('ac')">Plugged-in (AC)</button>
                 <button class="btn btn-sm" id="cpuTargetDc" onclick="setCpuTarget('dc')">Battery (DC)</button>
@@ -2022,7 +2467,7 @@
                 <button class="btn btn-sm btn-ghost" onclick="loadHwSpecs()">Reload</button>
               </div>
               <div class="kv-grid" id="hwSpecsGrid">
-                <div class="kv-k">Model</div><div class="kv-v">Loading...</div>
+                <div class="kv-k">Model</div><div class="kv-v">Loading…</div>
               </div>
             </div>
           </div>
@@ -2333,7 +2778,7 @@
             </div>
             <div style="flex:1;min-width:220px;">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <h2 style="font-family:var(--serif);font-size:24px;font-weight:700;color:#f4f1ea;letter-spacing:-0.02em;" id="healthGradeTitle">Scanning Laptop Health...</h2>
+                <h2 style="font-family:var(--serif);font-size:24px;font-weight:700;color:#f4f1ea;letter-spacing:-0.02em;" id="healthGradeTitle">Scanning Laptop Health…</h2>
                 <span class="pill green" id="portableReadyPill">PORTABLE EXE</span>
               </div>
               <div style="font-family:var(--mono);font-size:10.5px;color:#9e988c;margin-top:4px;" id="healthSubtitle">Works across Intel, AMD &amp; Snapdragon laptops — battery wear, SMART disks, Wi-Fi, GPU, displays &amp; security.</div>
@@ -2395,12 +2840,12 @@
                 <span class="card-title">Battery Wear & Design Capacity</span>
                 <button class="btn btn-sm btn-ghost" onclick="sysAction('battery_report')">Full XML Report</button>
               </div>
-              <div class="kv-grid" id="batDetailsGrid"><div class="kv-k">Status</div><div class="kv-v">Scanning...</div></div>
+              <div class="kv-grid" id="batDetailsGrid"><div class="kv-k">Status</div><div class="kv-v">Scanning…</div></div>
             </div>
 
             <div class="card stack" style="gap:9px;">
               <div class="card-head" style="margin-bottom:0;"><span class="card-title">Wi-Fi Signal & Connected Displays</span></div>
-              <div class="kv-grid" id="wifiDispGrid"><div class="kv-k">Wi-Fi</div><div class="kv-v">Scanning...</div></div>
+              <div class="kv-grid" id="wifiDispGrid"><div class="kv-k">Wi-Fi</div><div class="kv-v">Scanning…</div></div>
             </div>
           </div>
 
@@ -2493,7 +2938,7 @@
               <div class="card-head" style="margin-bottom:0;">
                 <span class="card-title">Telemetry Export & Alerts</span>
               </div>
-              <div style="font-size:12px;color:var(--text-dim);" id="histCountText">Recording live telemetry samples in memory...</div>
+              <div style="font-size:12px;color:var(--text-dim);" id="histCountText">Recording live telemetry samples in memory…</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-primary btn-sm" onclick="exportCsv()">Export CSV Log</button>
                 <button class="btn btn-sm" onclick="copyJsonSnapshot()">Copy JSON Snapshot</button>
@@ -2565,7 +3010,7 @@
     <div class="card" style="padding:13px;">
       <div class="card-head" style="margin-bottom:7px;">
         <span class="card-title">Security & Loaded Modules</span>
-        <span class="pill muted" id="drSigPill">Checking...</span>
+        <span class="pill muted" id="drSigPill">Checking…</span>
       </div>
       <div class="kv-grid" id="drSecurity"></div>
       <div class="mod-list" id="drModules" style="margin-top:9px;"></div>
@@ -2833,7 +3278,18 @@ function fmtSpeed(bps) { if (bps < 1024) return Math.round(bps) + " B/s"; const 
 function toast(msg, type = "ok") {
   const el = document.createElement("div"); el.className = "toast " + type; el.textContent = msg;
   document.getElementById("toasts").appendChild(el);
-  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.25s"; setTimeout(() => el.remove(), 260); }, 3400);
+  setTimeout(() => {
+    el.classList.add("is-leaving");
+    void el.offsetWidth;
+    const anims = typeof el.getAnimations === "function"
+      ? el.getAnimations().filter(a => (a.playState === "running" || a.playState === "pending") && (typeof CSSTransition !== "function" || a instanceof CSSTransition))
+      : [];
+    if (anims.length > 0) {
+      Promise.race([Promise.allSettled(anims.map(a => a.finished)), new Promise(r => setTimeout(r, 260))]).then(() => el.remove());
+    } else {
+      setTimeout(() => el.remove(), 180);
+    }
+  }, 3400);
 }
 
 let modalAction = null;
@@ -3130,6 +3586,34 @@ function drawCharts() {
     ]
   });
 }
+
+function applyTickerPausedState(paused) {
+  const ticker = $id("signalTicker");
+  const btn = $id("tickerPauseBtn");
+  const badge = $id("tickerBadgeText");
+  const icoPause = $id("tickerIconPause");
+  const icoPlay = $id("tickerIconPlay");
+  if (!ticker || !btn) return;
+  ticker.classList.toggle("is-paused", !!paused);
+  btn.setAttribute("aria-pressed", paused ? "true" : "false");
+  btn.setAttribute("aria-label", paused ? "Resume live telemetry ticker" : "Pause live telemetry ticker");
+  btn.title = paused ? "Resume live telemetry ticker" : "Pause live telemetry ticker";
+  if (badge) badge.textContent = paused ? "PAUSED" : "LIVE";
+  if (icoPause) icoPause.style.display = paused ? "none" : "block";
+  if (icoPlay) icoPlay.style.display = paused ? "block" : "none";
+}
+function toggleTickerPause() {
+  const ticker = $id("signalTicker");
+  if (!ticker) return;
+  const next = !ticker.classList.contains("is-paused");
+  applyTickerPausedState(next);
+  try { localStorage.setItem("sysdeck.tickerPaused", next ? "1" : "0"); } catch {}
+}
+document.addEventListener("DOMContentLoaded", () => {
+  try {
+    if (localStorage.getItem("sysdeck.tickerPaused") === "1") applyTickerPausedState(true);
+  } catch {}
+});
 
 function updateSignalTicker(m) {
   const tr = $id("tickerTrack");
@@ -4251,7 +4735,7 @@ async function runBench(kind) {
 }
 
 async function runDnsRace() {
-  document.getElementById("dnsRaceList").innerHTML = `<div style="color:var(--accent);font-size:12.5px;">Racing 5 DNS providers...</div>`;
+  document.getElementById("dnsRaceList").innerHTML = `<div style="color:var(--accent);font-size:12.5px;">Racing 5 DNS providers…</div>`;
   try {
     const r = await api("/api/perf/dnsrace");
     const items = r.results || [];
@@ -4418,7 +4902,7 @@ function speakSystemStatus() {
   const tp = window._liveTemp > 0 ? `Peak temperature is ${window._liveTemp.toFixed(0)} degrees Celsius.` : "";
   const msg = `CPU load is ${cpu} percent. ${avail} gigabytes of memory are free. ${batt} ${wt} ${tp}`;
   api("/api/fun/speak", { method: "POST", body: { text: msg, rate: 0, voice: document.getElementById("voiceSelect").value || "" } })
-    .then(() => toast("Speaking system status..."))
+    .then(() => toast("Speaking system status…"))
     .catch(e => toast(e.message, "err"));
 }
 
@@ -4580,7 +5064,7 @@ async function updateProBalanceThreshold(val) {
 let drAffPid = 0, drAffEnabled = [];
 async function loadDrawerAffinity(pid) {
   drAffPid = pid;
-  document.getElementById("drAffinityGrid").innerHTML = `<span style="color:var(--text-muted);font-size:11px;">Loading...</span>`;
+  document.getElementById("drAffinityGrid").innerHTML = `<span style="color:var(--text-muted);font-size:11px;">Loading…</span>`;
   try {
     const a = await api(`/api/process/affinity?pid=${pid}`);
     if (!a.ok) { document.getElementById("drAffinityGrid").innerHTML = `<span style="color:var(--text-muted);font-size:11px;grid-column:1/-1;">${esc(a.message)}</span>`; return; }
@@ -4632,7 +5116,7 @@ async function loadDrawerSecurity(pid) {
 async function checkFileLocks() {
   const path = document.getElementById("lockPathInput").value.trim();
   if (!path) { toast("Enter a file or folder path.", "err"); return; }
-  document.getElementById("lockResults").innerHTML = `<span style="color:var(--accent);">Scanning handles via Windows Restart Manager...</span>`;
+  document.getElementById("lockResults").innerHTML = `<span style="color:var(--accent);">Scanning handles via Windows Restart Manager…</span>`;
   try {
     const r = await api("/api/ultra/filelocks", { method: "POST", body: { path } });
     if (!r.ok) { document.getElementById("lockResults").innerHTML = `<span style="color:var(--rose);">${esc(r.message)}</span>`; return; }
@@ -5427,15 +5911,16 @@ let _tiltCard = null;
 let _tiltRect = null;
 let _tiltRaf = 0;
 let _tiltPendingEvt = null;
+const _prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
 document.addEventListener("pointerenter", e => {
-  if (!document.body.classList.contains("creative-ui")) return;
+  if (!document.body.classList.contains("creative-ui") || (_prefersReducedMotion && _prefersReducedMotion.matches)) return;
   const card = e.target && e.target.classList && e.target.classList.contains("tilt-card") ? e.target : null;
   if (!card) return;
   _tiltCard = card;
   _tiltRect = card.getBoundingClientRect();
 }, true);
 document.addEventListener("mousemove", e => {
-  if (!document.body.classList.contains("creative-ui")) return;
+  if (!document.body.classList.contains("creative-ui") || (_prefersReducedMotion && _prefersReducedMotion.matches)) return;
   const card = e.target && e.target.closest ? e.target.closest(".tilt-card") : null;
   if (!card) return;
   if (card !== _tiltCard || !_tiltRect) {
@@ -5640,7 +6125,7 @@ async function loadEnergyLab() {
         `<span style="font-family:var(--mono);font-size:10.5px;color:var(--ink-muted);text-align:right;">${a.memMb} MB</span>` +
         `<div style="text-align:right;">${act}</div>` +
       `</div>`;
-    }).join("") : `<div style="font-size:12px;color:var(--text-muted);">Collecting per-app samples... (ready in ~3 seconds)</div>`;
+    }).join("") : `<div style="font-size:12px;color:var(--text-muted);">Collecting per-app samples… (ready in ~3 seconds)</div>`;
 
     const cfg = lab.config || {};
     const gp = document.getElementById("guardStatusPill");
@@ -7045,7 +7530,7 @@ function renderAiDrawer(opts) {
         sb.appendChild(md);
         aiSyncMarkdownDom(md, _aiStreamText, true);
       } else {
-        sb.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || (_aiWebEnabled ? "Warming & thinking..." : "Analyzing live telemetry..."))}</span></div>`;
+        sb.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || (_aiWebEnabled ? "Warming & thinking…" : "Analyzing live telemetry…"))}</span></div>`;
       }
     }
   }
@@ -7086,16 +7571,16 @@ function flushAiStreamDom() {
     }
     aiSyncMarkdownDom(md, _aiStreamText, true);
     if (inlinePhase) {
-      const showTool = _aiStreamPhase && _aiStreamPhase !== "Thinking..." && _aiStreamPhase !== "Warming & thinking...";
+      const showTool = _aiStreamPhase && _aiStreamPhase !== "Thinking…" && _aiStreamPhase !== "Warming & thinking...";
       inlinePhase.textContent = showTool ? _aiStreamPhase : "";
       inlinePhase.style.display = showTool ? "inline" : "none";
     }
   } else {
     const phaseEl = document.getElementById("aiStreamPhase");
     if (phaseEl) {
-      phaseEl.textContent = _aiStreamPhase || "Thinking...";
+      phaseEl.textContent = _aiStreamPhase || "Thinking…";
     } else {
-      target.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || "Thinking...")}</span></div>`;
+      target.innerHTML = `<div class="ai-phase"><span class="led-dot green"></span><span id="aiStreamPhase">${esc(_aiStreamPhase || "Thinking…")}</span></div>`;
     }
   }
   if (stick && body) body.scrollTop = body.scrollHeight;
@@ -7311,7 +7796,7 @@ async function sendAiQuestion(overrideText, opts) {
   _aiStreamLastPaint = 0;
   _aiStickToBottom = true;
   cancelAiScheduledPaint();
-  _aiStreamPhase = "Thinking...";
+  _aiStreamPhase = "Thinking…";
   _aiStreamStartedAt = performance.now();
   if (_aiStreamTimer) clearInterval(_aiStreamTimer);
   _aiStreamTimer = setInterval(() => {

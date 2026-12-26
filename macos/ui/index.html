@@ -7,22 +7,51 @@
   <meta name="color-scheme" content="light dark" />
   <style>
     :root {
-      color-scheme: light dark;
-      --bg: light-dark(#f2eee4, #0d0d0c);
-      --surface: light-dark(#faf7f0, #161614);
-      --surface-alt: light-dark(#e7e1d2, #1f1e1b);
-      --ink: light-dark(#151412, #f4f1ea);
-      --muted: light-dark(#5f5a50, #9d978c);
-      --rule: light-dark(rgba(21,20,18,0.14), rgba(244,241,234,0.14));
+      color-scheme: light;
+      --bg: #f2eee4;
+      --surface: #faf7f0;
+      --surface-alt: #e7e1d2;
+      --ink: #151412;
+      --muted: #5f5a50;
+      --rule: rgba(21,20,18,0.14);
       --accent: #ff4d1c;
       --ok: #21b86d;
       --warn: #e39b1c;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
       --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
       --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
       --font-serif: "New York", Georgia, serif;
     }
-    :root[data-theme="dark"] { color-scheme: dark; }
-    :root[data-theme="light"] { color-scheme: light; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #0d0d0c;
+        --surface: #161614;
+        --surface-alt: #1f1e1b;
+        --ink: #f4f1ea;
+        --muted: #9d978c;
+        --rule: rgba(244,241,234,0.14);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0d0d0c;
+      --surface: #161614;
+      --surface-alt: #1f1e1b;
+      --ink: #f4f1ea;
+      --muted: #9d978c;
+      --rule: rgba(244,241,234,0.14);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f2eee4;
+      --surface: #faf7f0;
+      --surface-alt: #e7e1d2;
+      --ink: #151412;
+      --muted: #5f5a50;
+      --rule: rgba(21,20,18,0.14);
+    }
     * { box-sizing: border-box; }
     body {
       margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--ink);
@@ -40,25 +69,40 @@
       font-family: inherit; font-size: 12.5px; color: var(--ink);
       border: 1px solid var(--rule); background: var(--surface); border-radius: 7px; padding: 7px 12px;
     }
-    button { cursor: pointer; font-weight: 600; transition: border-color 0.12s; }
+    button {
+      cursor: pointer; font-weight: 600;
+      transition: border-color 140ms var(--ease-calm), background-color 140ms var(--ease-calm), color 140ms var(--ease-calm), scale 110ms var(--ease-calm);
+    }
     button:hover { border-color: var(--accent); }
-    button.active, button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button:active { scale: 0.965; }
+    button.active, button.primary { background: var(--accent); color: #111110; border-color: var(--accent); }
+    :where(button, input, a, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
     .card {
       background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px;
+      transition: border-color 160ms var(--ease-calm);
     }
+    .card:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--rule)); }
     .label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-    .metric { font-family: var(--font-mono); font-size: 2rem; font-weight: 700; margin: 6px 0 4px; }
+    .metric { font-family: var(--font-mono); font-size: 2rem; font-weight: 700; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
     .sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
     .bar { height: 7px; border-radius: 99px; background: var(--surface-alt); overflow: hidden; margin-top: 10px; }
-    .bar > div { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+    .bar > div { height: 100%; background: var(--accent); transition: width 280ms var(--ease-out); }
     .cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-top: 10px; }
     .core-box { background: var(--surface-alt); border: 1px solid var(--rule); border-radius: 8px; padding: 7px; font-family: var(--font-mono); font-size: 11px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; margin-top: 10px; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+    tbody tr { transition: background-color 110ms ease; }
+    tbody tr:hover { background: var(--surface-alt); }
     th { font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+    @keyframes paneEnter {
+      from { opacity: 0; translate: 0 8px; }
+      to { opacity: 1; translate: 0 0; }
+    }
     .tab-pane { display: none; }
     .tab-pane.active { display: block; }
     pre {
@@ -68,7 +112,22 @@
     #toast {
       position: fixed; bottom: 18px; right: 20px; background: #141311; color: #faf7f0;
       padding: 10px 14px; border-radius: 8px; font-family: var(--font-mono); font-size: 12px;
-      border: 1px solid var(--accent); display: none;
+      border: 1px solid var(--accent); opacity: 0; translate: 0 10px; scale: 0.96;
+      pointer-events: none;
+      transition: opacity 150ms ease-in, translate 150ms ease-in, scale 150ms ease-in;
+    }
+    #toast.show {
+      opacity: 1; translate: 0 0; scale: 1;
+      transition: opacity 210ms var(--ease-out), translate 220ms var(--ease-out), scale 220ms var(--ease-out);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tab-pane.active { animation: paneEnter 210ms var(--ease-out) both; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button:active { scale: none; }
+      .bar > div { transition: none; }
+      #toast, #toast.show { translate: none; scale: none; transition-duration: 100ms; }
+      .tab-pane.active { animation: none; }
     }
   </style>
 </head>
@@ -78,13 +137,13 @@
       <h1>SysDeck</h1>
       <div class="meta" id="sysMeta">macOS Native Telemetry Instrument</div>
     </div>
-    <nav>
-      <button class="active" data-tab="deck">Command Deck</button>
-      <button data-tab="procs">Processes</button>
-      <button data-tab="ports">Ports</button>
-      <button data-tab="updates">Updates &amp; Brew</button>
-      <button data-tab="ai">Ask agy</button>
-      <button id="themeBtn" title="Toggle theme">◐</button>
+    <nav aria-label="Main sections">
+      <button class="active" data-tab="deck" aria-pressed="true">Command Deck</button>
+      <button data-tab="procs" aria-pressed="false">Processes</button>
+      <button data-tab="ports" aria-pressed="false">Ports</button>
+      <button data-tab="updates" aria-pressed="false">Updates &amp; Brew</button>
+      <button data-tab="ai" aria-pressed="false">Ask agy</button>
+      <button id="themeBtn" title="Toggle theme" aria-label="Toggle light or dark theme" style="display:inline-flex;align-items:center;justify-content:center;padding:7px 9px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
     </nav>
   </header>
 
@@ -128,7 +187,7 @@
 
       <div class="card" style="margin-top:16px">
         <div class="label">Per-Core Utilization</div>
-        <div class="cores" id="coreGrid"></div>
+        <div class="cores" id="coreGrid"><div class="sub" style="grid-column:1 / -1">Sampling logical cores…</div></div>
       </div>
 
       <div class="card" style="margin-top:16px">
@@ -147,7 +206,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="label">Top Processes (CPU)</div>
           <div style="display:flex;gap:8px">
-            <input id="procFilter" placeholder="Filter by name or PID…" />
+            <input id="procFilter" placeholder="Filter by name or PID…" aria-label="Filter processes by name or PID" />
             <button id="refreshProcsBtn">Refresh</button>
           </div>
         </div>
@@ -188,14 +247,14 @@
       <div class="card">
         <div class="label">Local Antigravity Copilot (agy · gemini-helium-low)</div>
         <div style="display:flex;gap:8px;margin-top:10px">
-          <input id="aiInput" style="flex:1" placeholder="Ask about your Mac's CPU, memory, thermal state, or top processes…" />
+          <input id="aiInput" style="flex:1" placeholder="Ask about your Mac's CPU, memory, thermal state, or top processes…" aria-label="Ask local Antigravity AI" />
           <button class="primary" id="aiSendBtn">Ask</button>
         </div>
         <pre id="aiOut" style="margin-top:12px;min-height:180px">Ready. Telemetry context is injected automatically.</pre>
       </div>
     </section>
   </main>
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <script>
     const send = (msg) => window.webkit?.messageHandlers?.sysdeck?.postMessage(msg);
@@ -204,9 +263,13 @@
 
     document.querySelectorAll('nav button[data-tab]').forEach((b) => {
       b.addEventListener('click', () => {
-        document.querySelectorAll('nav button[data-tab]').forEach((x) => x.classList.remove('active'));
+        document.querySelectorAll('nav button[data-tab]').forEach((x) => {
+          x.classList.remove('active');
+          x.setAttribute('aria-pressed', 'false');
+        });
         document.querySelectorAll('.tab-pane').forEach((x) => x.classList.remove('active'));
         b.classList.add('active');
+        b.setAttribute('aria-pressed', 'true');
         document.getElementById('tab-' + b.dataset.tab).classList.add('active');
         if (b.dataset.tab === 'procs') send({ action: 'refreshProcesses' });
         if (b.dataset.tab === 'ports') send({ action: 'refreshPorts' });
@@ -241,11 +304,29 @@
       document.getElementById('aiOut').textContent = 'Thinking via local agy…';
       send({ action: 'askAgy', prompt: q });
     };
+    document.getElementById('aiInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById('aiSendBtn').click();
+      }
+    });
+
+    let _toastTimer = 0;
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
-      el.textContent = msg; el.style.display = 'block';
-      setTimeout(() => { el.style.display = 'none'; }, 2800);
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => { el.classList.remove('show'); }, 2800);
     }
 
     function fmtUptime(s) {
@@ -290,15 +371,17 @@
       lastProcs = list || [];
       const q = document.getElementById('procFilter').value.trim().toLowerCase();
       const rows = lastProcs.filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.pid).includes(q));
-      document.getElementById('procRows').innerHTML = rows.map((p) =>
-        `<tr><td>${p.pid}</td><td>${p.name.replace(/</g,'&lt;')}</td><td>${p.cpu.toFixed(1)}</td><td>${p.mem.toFixed(1)}</td><td>${p.rssMb}</td><td><button onclick="killProc(${p.pid})">Quit</button></td></tr>`
-      ).join('');
+      document.getElementById('procRows').innerHTML = rows.map((p) => {
+        const pid = Number(p.pid) || 0;
+        const btn = pid > 0 ? `<button onclick="killProc(${pid})">Quit</button>` : '—';
+        return `<tr><td>${esc(p.pid)}</td><td>${esc(p.name)}</td><td>${Number(p.cpu).toFixed(1)}</td><td>${Number(p.mem).toFixed(1)}</td><td>${esc(p.rssMb)}</td><td>${btn}</td></tr>`;
+      }).join('');
     }
     window.killProc = (pid) => send({ action: 'killProcess', pid, force: false });
 
     function renderPorts(list) {
       document.getElementById('portRows').innerHTML = (list || []).map((p) =>
-        `<tr><td>${p.pid}</td><td>${p.cmd.replace(/</g,'&lt;')}</td><td>${p.user.replace(/</g,'&lt;')}</td><td>${p.address.replace(/</g,'&lt;')}</td></tr>`
+        `<tr><td>${esc(p.pid)}</td><td>${esc(p.cmd)}</td><td>${esc(p.user)}</td><td>${esc(p.address)}</td></tr>`
       ).join('');
     }
 
