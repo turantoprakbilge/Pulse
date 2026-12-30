@@ -1,6 +1,6 @@
 # SysDeck (formerly Pulse)
 
-SysDeck is a lightweight, cross-platform hardware monitor and diagnostics dashboard for **Windows (C# / .NET single-file executable)** and **macOS (native Swift / AppKit universal app)**. It combines live hardware telemetry, component power attribution, driver & BIOS research, disk/network diagnostics, and a local AI Copilot (`agy`).
+SysDeck is a lightweight, cross-platform hardware monitor and diagnostics dashboard for **Windows (C# / .NET single-file executable)**, **macOS (native Swift / AppKit universal app)**, and **Linux (native GTK3 / WebKit2GTK 4.1)**. It combines live hardware telemetry, component power attribution, driver & BIOS research, disk/network diagnostics, and a local AI Copilot (`agy`).
 
 ![SysDeck dashboard](pulse-preview.png)
 
@@ -12,6 +12,7 @@ SysDeck is a lightweight, cross-platform hardware monitor and diagnostics dashbo
 - **Local AI Copilot:** Optional in-app assistant drawer backed by local Antigravity CLI (`agy`) with live telemetry context.
 - **Performance, Processes, Disk Radar & Network:** CPU guardian, CPU/RAM/SSD benchmarks, DNS race, process inspector & security hash checks, treemap & duplicate finder, speed test, startup/services managers, and shareable HTML hardware reports.
 - **Native macOS Port (`macos/`):** Universal (`arm64` + `x86_64`) Swift/AppKit desktop telemetry deck covering CPU, memory, thermals, battery, processes, ports, Homebrew, and local AI assistant integration.
+- **Native Linux Port (`linux/`):** Lightweight GTK3 + WebKit2GTK 4.1 desktop telemetry deck with live `upower` battery stats, `powerprofilesctl` power profiles, CPU turbo boost `Auto (AC/Balanced) / ON / OFF` controls, PipeWire audio controls, thermal sensors, processes, listening TCP ports, APT/Snap update checks, and local `agy` copilot.
 
 ## Downloads & Build
 
@@ -26,6 +27,12 @@ Compiles the C# desktop app with the built-in Windows .NET Framework 4.x compile
 
 ### Build on macOS
 See [`macos/`](macos/) for native Swift/AppKit build and universal DMG packaging scripts (also automated via GitHub Actions).
+
+### Install on Linux
+```bash
+./linux/install-linux.sh
+```
+Installs the native GTK3/WebKit2GTK launcher to `~/.local/bin/sysdeck` and `~/.local/share/applications/sysdeck.desktop` (with system tray support when `AyatanaAppIndicator3` is installed).
 
 See [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) for bundled library attributions.
 

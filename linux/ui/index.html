@@ -215,6 +215,11 @@
           <span class="sub" id="volLabel">—%</span>
           <button id="muteBtn">Mute</button>
         </div>
+        <div class="actions" id="boostRow" style="align-items:center;margin-top:10px;display:none">
+          <span class="sub">CPU Turbo Boost:</span>
+          <span id="boostBtns" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+          <span class="sub" id="boostStatus" style="margin-left:8px"></span>
+        </div>
         <div class="sub" id="benchOut" style="margin-top:10px"></div>
       </div>
     </section>
@@ -363,7 +368,10 @@
       lastSnap = s;
       document.getElementById('sysMeta').textContent = `${s.host} · ${s.model} · ${s.arch} (${s.cores} cores) · ${s.os}`;
       document.getElementById('cpuVal').textContent = `${s.cpuTotal.toFixed(1)}%`;
-      document.getElementById('cpuSub').textContent = `Load avg: ${s.loadAvg.join(' / ')}`;
+      const boostClock = s.cpuBoost?.supported
+        ? ` · ${Number(s.cpuBoost.curFreqGhz).toFixed(2)} / ${Number(s.cpuBoost.maxFreqGhz).toFixed(2)} GHz (Boost ${s.cpuBoost.active ? 'ON' : 'OFF'})`
+        : '';
+      document.getElementById('cpuSub').textContent = `Load avg: ${s.loadAvg.join(' / ')}${boostClock}`;
       document.getElementById('cpuBar').style.width = `${Math.min(100, s.cpuTotal)}%`;
 
       document.getElementById('memVal').textContent = `${s.memory.pct.toFixed(1)}%`;
@@ -392,6 +400,31 @@
       pBox.innerHTML = avail.map((prof) =>
         `<button class="${s.power?.active === prof ? 'active' : ''}" onclick="setProf('${esc(prof)}')">${esc(prof)}</button>`
       ).join('') || '<span class="sub">Unavailable</span>';
+
+      const bRow = document.getElementById('boostRow');
+      const b = s.cpuBoost;
+      if (b?.supported) {
+        bRow.style.display = 'flex';
+        const bGhz = Number(b.boostFreqGhz || b.maxFreqGhz).toFixed(2);
+        const baseGhz = Number(b.baseFreqGhz || b.maxFreqGhz).toFixed(2);
+        const curMax = Number(b.maxFreqGhz).toFixed(2);
+        const pwrLbl = b.onAc ? 'AC' : 'Battery';
+        const profLbl = s.power?.active || 'unknown';
+        document.getElementById('boostBtns').innerHTML = [
+          { mode: 'auto', label: 'Auto (AC/Balanced)' },
+          { mode: 'on', label: `ON (${bGhz} GHz)` },
+          { mode: 'off', label: `OFF (${baseGhz} GHz)` },
+        ].map((item) =>
+          `<button data-boost="${item.mode}" class="${b.mode === item.mode ? 'active' : ''}" onclick="setCpuBoost('${item.mode}')">${esc(item.label)}</button>`
+        ).join('');
+        let statusTxt;
+        if (b.mode === 'on') statusTxt = `Manual ON · ${curMax} GHz max`;
+        else if (b.mode === 'off') statusTxt = `Manual OFF · ${curMax} GHz max`;
+        else statusTxt = `${b.active ? 'Active' : 'Capped'} · ${curMax} GHz max (${pwrLbl} · ${profLbl})`;
+        document.getElementById('boostStatus').textContent = statusTxt;
+      } else {
+        bRow.style.display = 'none';
+      }
 
       if (s.audio?.available) {
         const slider = document.getElementById('volSlider');
@@ -424,6 +457,7 @@
     }
     window.killProc = (pid) => send({ action: 'killProcess', pid, force: false });
     window.setProf = (profile) => send({ action: 'setPowerProfile', profile });
+    window.setCpuBoost = (mode) => send({ action: 'setCpuBoost', mode });
 
     function renderPorts(list) {
       document.getElementById('portRows').innerHTML = (list || []).map((p) =>

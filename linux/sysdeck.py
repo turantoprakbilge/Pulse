@@ -254,6 +254,65 @@ class LinuxTelemetry:
                     }
         return {"present": False, "pct": 0, "state": "Unavailable", "detail": ""}
 
+    def _is_on_ac(self):
+        ps_root = pathlib.Path("/sys/class/power_supply")
+        if ps_root.is_dir():
+            for d in sorted(ps_root.iterdir()):
+                if d.name.startswith("hidpp_"):
+                    continue
+                if read_text(d / "type") in ("Mains", "USB", "Wireless"):
+                    if read_text(d / "online") == "1":
+                        return True
+        bat_status = read_text(ps_root / "qcom-battmgr-bat" / "status")
+        return bat_status in ("Charging", "Full")
+
+    def cpu_boost_info(self):
+        global_boost = pathlib.Path("/sys/devices/system/cpu/cpufreq/boost")
+        if not global_boost.exists():
+            return {"supported": False}
+        active = read_text(global_boost) == "1"
+        mode_path = pathlib.Path("/var/lib/honor-cpu-boost/mode")
+        ctrl_exists = pathlib.Path("/usr/local/sbin/honor-cpu-boost").exists()
+        raw_mode = read_text(mode_path).lower()
+        if raw_mode in ("auto", "on", "off"):
+            mode = raw_mode
+        elif ctrl_exists:
+            mode = "auto"
+        else:
+            mode = "on" if active else "off"
+        max_khz = cur_khz = boost_khz = base_khz = 0
+        cpufreq_dir = pathlib.Path("/sys/devices/system/cpu/cpufreq")
+        if cpufreq_dir.is_dir():
+            for pol in sorted(cpufreq_dir.glob("policy*")):
+                mx = read_text(pol / "scaling_max_freq")
+                cu = read_text(pol / "scaling_cur_freq")
+                if mx.isdigit():
+                    max_khz = max(max_khz, int(mx))
+                if cu.isdigit():
+                    cur_khz = max(cur_khz, int(cu))
+                for tok in read_text(pol / "scaling_boost_frequencies").split():
+                    if tok.isdigit():
+                        boost_khz = max(boost_khz, int(tok))
+                for tok in read_text(pol / "scaling_available_frequencies").split():
+                    if tok.isdigit():
+                        base_khz = max(base_khz, int(tok))
+        if not base_khz:
+            base_khz = max_khz
+        if not boost_khz:
+            boost_khz = max_khz
+        if not active and base_khz > 0:
+            max_khz = min(max_khz, base_khz)
+        return {
+            "supported": True,
+            "mode": mode,
+            "active": active,
+            "onAc": self._is_on_ac(),
+            "maxFreqGhz": round(max_khz / 1_000_000.0, 2),
+            "curFreqGhz": round(cur_khz / 1_000_000.0, 2),
+            "baseFreqGhz": round(base_khz / 1_000_000.0, 2),
+            "boostFreqGhz": round(boost_khz / 1_000_000.0, 2),
+        }
+
     def power_profiles(self):
         if not shutil.which("powerprofilesctl"):
             return {"active": None, "available": []}
@@ -325,6 +384,7 @@ class LinuxTelemetry:
             "network": self.network_rates(),
             "battery": self.battery_info(),
             "power": self.power_profiles(),
+            "cpuBoost": self.cpu_boost_info(),
             "audio": self.audio_info(),
             "keepAwake": keep_awake,
         }
@@ -573,7 +633,47 @@ class SysDeckApp:
             prof = str(msg.get("profile") or "")
             if prof in ("power-saver", "balanced", "performance") and shutil.which("powerprofilesctl"):
                 run_cmd(["powerprofilesctl", "set", prof], timeout=3.0)
+                if pathlib.Path("/usr/local/sbin/honor-cpu-boost").exists():
+                    subprocess.run(
+                        ["sudo", "-n", "/usr/local/sbin/honor-cpu-boost", "apply"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3.0,
+                        check=False,
+                    )
                 self._send("toast", f"Power profile: {prof}")
+                self._push_telemetry()
+        elif action == "setCpuBoost":
+            mode = str(msg.get("mode") or "").lower()
+            if mode in ("auto", "on", "off"):
+                ctrl = "/usr/local/sbin/honor-cpu-boost"
+                if pathlib.Path(ctrl).exists():
+                    res = subprocess.run(
+                        ["sudo", "-n", ctrl, "set", mode],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        timeout=5.0,
+                        check=False,
+                    )
+                    if res.returncode != 0 and shutil.which("pkexec"):
+                        res = subprocess.run(
+                            ["pkexec", ctrl, "set", mode],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            text=True,
+                            timeout=30.0,
+                            check=False,
+                        )
+                    if res.returncode == 0:
+                        info = self.telemetry.cpu_boost_info()
+                        cap = f"{info.get('maxFreqGhz', 0):.2f} GHz"
+                        state = "ON" if info.get("active") else "OFF"
+                        self._send("toast", f"CPU Turbo Boost: {mode.upper()} (currently {state} · {cap} max)")
+                    else:
+                        self._send("toast", f"Failed to set CPU boost: {res.stdout.strip() or 'permission denied'}")
+                else:
+                    self._send("toast", "honor-cpu-boost controller not installed.")
                 self._push_telemetry()
         elif action == "setVolume":
             pct = max(0, min(100, int(msg.get("pct") or 0)))
@@ -644,6 +744,7 @@ def main():
             "diskTotalGb": snap["disk"]["totalGb"],
             "battery": snap["battery"],
             "power": snap["power"],
+            "cpuBoost": snap["cpuBoost"],
             "audio": snap["audio"],
             "thermalZones": len(snap["thermals"]),
             "procCount": len(procs),
