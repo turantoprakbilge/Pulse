@@ -198,13 +198,24 @@
       </div>
 
       <div class="card" style="margin-top:16px">
-        <div class="label">Quick Actions</div>
+        <div class="label">Quick Actions &amp; Hardware Controls</div>
         <div class="actions">
           <button class="primary" id="awakeBtn">Keep Awake: OFF</button>
           <button id="dnsBtn">Flush DNS Cache</button>
           <button id="amBtn">Open System Monitor</button>
+          <button id="benchBtn">Run CPU/RAM Bench</button>
+          <button id="reportBtn">Export HTML Report</button>
           <button id="copyBtn">Copy System Snapshot</button>
         </div>
+        <div class="actions" style="align-items:center;margin-top:12px">
+          <span class="sub">Power Profile:</span>
+          <span id="powerBtns" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+          <span class="sub" style="margin-left:14px">Volume:</span>
+          <input id="volSlider" type="range" min="0" max="100" value="50" style="padding:0;width:140px;accent-color:var(--accent)" />
+          <span class="sub" id="volLabel">—%</span>
+          <button id="muteBtn">Mute</button>
+        </div>
+        <div class="sub" id="benchOut" style="margin-top:10px"></div>
       </div>
     </section>
 
@@ -292,6 +303,13 @@
     document.getElementById('awakeBtn').onclick = () => send({ action: 'toggleAwake' });
     document.getElementById('dnsBtn').onclick = () => send({ action: 'flushDns' });
     document.getElementById('amBtn').onclick = () => send({ action: 'openSystemMonitor' });
+    document.getElementById('benchBtn').onclick = () => {
+      document.getElementById('benchOut').textContent = 'Running CPU & RAM mini-benchmark…';
+      send({ action: 'runBenchmark' });
+    };
+    document.getElementById('reportBtn').onclick = () => send({ action: 'exportReport' });
+    document.getElementById('volSlider').onchange = (e) => send({ action: 'setVolume', pct: Number(e.target.value) });
+    document.getElementById('muteBtn').onclick = () => send({ action: 'toggleMute' });
     document.getElementById('copyBtn').onclick = () => {
       if (!lastSnap) return;
       send({ action: 'copySnapshot', text: JSON.stringify(lastSnap, null, 2) });
@@ -369,6 +387,19 @@
       document.getElementById('upSub').textContent = `Uptime: ${fmtUptime(s.uptimeSec)}`;
       document.getElementById('awakeBtn').textContent = `Keep Awake: ${s.keepAwake ? 'ON' : 'OFF'}`;
 
+      const pBox = document.getElementById('powerBtns');
+      const avail = s.power?.available || [];
+      pBox.innerHTML = avail.map((prof) =>
+        `<button class="${s.power?.active === prof ? 'active' : ''}" onclick="setProf('${esc(prof)}')">${esc(prof)}</button>`
+      ).join('') || '<span class="sub">Unavailable</span>';
+
+      if (s.audio?.available) {
+        const slider = document.getElementById('volSlider');
+        if (document.activeElement !== slider) slider.value = String(s.audio.pct);
+        document.getElementById('volLabel').textContent = s.audio.muted ? 'Muted' : `${s.audio.pct}%`;
+        document.getElementById('muteBtn').textContent = s.audio.muted ? 'Unmute' : 'Mute';
+      }
+
       const grid = document.getElementById('coreGrid');
       grid.innerHTML = (s.cpuCores || []).map((v, i) =>
         `<div class="core-box"><div>C${i}</div><div style="font-weight:700">${v.toFixed(0)}%</div><div class="bar" style="margin-top:4px;height:4px"><div style="width:${Math.min(100,v)}%"></div></div></div>`
@@ -392,6 +423,7 @@
       }).join('');
     }
     window.killProc = (pid) => send({ action: 'killProcess', pid, force: false });
+    window.setProf = (profile) => send({ action: 'setPowerProfile', profile });
 
     function renderPorts(list) {
       document.getElementById('portRows').innerHTML = (list || []).map((p) =>
@@ -408,6 +440,8 @@
         document.getElementById('snapUpdOut').textContent = payload.snap || 'All snaps up to date.';
       } else if (event === 'aiReply') {
         document.getElementById('aiOut').textContent = payload;
+      } else if (event === 'benchmark') {
+        document.getElementById('benchOut').textContent = `Benchmark complete — CPU Score: ${payload.cpuScore} (${payload.cpuMs} ms) · RAM Bandwidth: ${payload.ramGbSec} GB/s (${payload.ramMs} ms)`;
       } else if (event === 'toast') showToast(payload);
     };
 

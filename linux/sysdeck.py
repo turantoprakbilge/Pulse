@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """SysDeck for Linux — Native GTK3 + WebKit2GTK 4.1 system telemetry instrument."""
 
+import html
 import json
 import os
 import pathlib
@@ -11,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -188,7 +190,45 @@ class LinuxTelemetry:
         dtx = max(0, tx - prev[1])
         return {"rxKbps": round((drx / dt) / 1024.0, 1), "txKbps": round((dtx / dt) / 1024.0, 1)}
 
+    def _parse_upower_device(self, dev_path):
+        out = run_cmd(["upower", "-i", dev_path], timeout=2.5)
+        pct_m = re.search(r"percentage:\s*([\d.]+)\s*%", out, re.I)
+        if not pct_m:
+            return None
+        pct_val = float(pct_m.group(1))
+        state_m = re.search(r"state:\s*([a-z\- ]+)", out, re.I)
+        state = state_m.group(1).strip().lower() if state_m else "unknown"
+        if pct_val <= 0 and state in ("unknown", ""):
+            return None
+        details = []
+        rate_m = re.search(r"energy-rate:\s*([\d.]+)\s*W", out, re.I)
+        if rate_m and float(rate_m.group(1)) > 0:
+            details.append(f"{float(rate_m.group(1)):.1f} W")
+        ttf_m = re.search(r"time to (full|empty):\s*([^\n]+)", out, re.I)
+        if ttf_m:
+            details.append(f"{ttf_m.group(2).strip()} to {ttf_m.group(1).lower()}")
+        cyc_m = re.search(r"charge-cycles:\s*(\d+)", out, re.I)
+        if cyc_m and int(cyc_m.group(1)) > 0:
+            details.append(f"{cyc_m.group(1)} cycles")
+        return {
+            "present": True,
+            "pct": round(pct_val),
+            "state": state.replace("-", " ").title() if state else "Battery",
+            "detail": " · ".join(details),
+        }
+
     def battery_info(self):
+        if shutil.which("upower"):
+            for dev in ("/org/freedesktop/UPower/devices/DisplayDevice", "/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat"):
+                parsed = self._parse_upower_device(dev)
+                if parsed:
+                    return parsed
+            for line in run_cmd(["upower", "-e"], timeout=2.5).splitlines():
+                dev = line.strip()
+                if "battery_" in dev and "hidpp_" not in dev:
+                    parsed = self._parse_upower_device(dev)
+                    if parsed:
+                        return parsed
         ps_root = pathlib.Path("/sys/class/power_supply")
         if ps_root.is_dir():
             for d in sorted(ps_root.iterdir()):
@@ -199,11 +239,11 @@ class LinuxTelemetry:
                 cap = read_text(d / "capacity")
                 status = read_text(d / "status")
                 if cap.isdigit():
-                    cycles = read_text(d / "cycle_count")
                     detail_parts = []
                     pwr = read_text(d / "power_now")
                     if pwr.isdigit() and int(pwr) > 0:
                         detail_parts.append(f"{int(pwr) / 1e6:.1f} W")
+                    cycles = read_text(d / "cycle_count")
                     if cycles.isdigit() and int(cycles) > 0:
                         detail_parts.append(f"{cycles} cycles")
                     return {
@@ -212,21 +252,31 @@ class LinuxTelemetry:
                         "state": status or "Battery",
                         "detail": " · ".join(detail_parts),
                     }
-        if shutil.which("upower"):
-            out = run_cmd(["upower", "-d"], timeout=2.5)
-            pct_m = re.search(r"device:\s+.*battery.*?(?:percentage:\s+(\d+)%)", out, re.S | re.I)
-            if pct_m:
-                pct_val = int(pct_m.group(1))
-                state_m = re.search(r"state:\s+([a-z\-]+)", out[pct_m.start() : pct_m.end() + 200], re.I)
-                st_raw = state_m.group(1).lower() if state_m else "unknown"
-                if not (pct_val == 0 and st_raw in ("unknown", "")):
-                    return {
-                        "present": True,
-                        "pct": pct_val,
-                        "state": st_raw.replace("-", " ").title(),
-                        "detail": "upower",
-                    }
         return {"present": False, "pct": 0, "state": "Unavailable", "detail": ""}
+
+    def power_profiles(self):
+        if not shutil.which("powerprofilesctl"):
+            return {"active": None, "available": []}
+        out = run_cmd(["powerprofilesctl", "list"], timeout=2.0)
+        avail = []
+        active = None
+        for line in out.splitlines():
+            m = re.match(r"^\s*(\*?)\s*([a-z\-]+):\s*$", line)
+            if m:
+                prof = m.group(2)
+                avail.append(prof)
+                if m.group(1) == "*":
+                    active = prof
+        return {"active": active, "available": avail}
+
+    def audio_info(self):
+        if not shutil.which("wpctl"):
+            return {"available": False, "pct": 0, "muted": False}
+        out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], timeout=2.0)
+        m = re.search(r"Volume:\s*([\d.]+)", out)
+        if not m:
+            return {"available": False, "pct": 0, "muted": False}
+        return {"available": True, "pct": round(float(m.group(1)) * 100), "muted": "MUTED" in out.upper()}
 
     def thermal_zones(self):
         zones = []
@@ -274,8 +324,27 @@ class LinuxTelemetry:
             "disk": self.disk_stats(),
             "network": self.network_rates(),
             "battery": self.battery_info(),
+            "power": self.power_profiles(),
+            "audio": self.audio_info(),
             "keepAwake": keep_awake,
         }
+
+    def run_benchmark(self):
+        t0 = time.perf_counter()
+        acc = 0
+        for i in range(1, 2_000_000):
+            acc = (acc + i * 31) & 0x7FFFFFFF
+        cpu_ms = (time.perf_counter() - t0) * 1000.0
+        cpu_score = round(100_000 / max(1.0, cpu_ms))
+
+        t1 = time.perf_counter()
+        buf = bytearray(64 * 1024 * 1024)
+        for off in range(0, len(buf), 4096):
+            buf[off] = 42
+        del buf
+        ram_ms = (time.perf_counter() - t1) * 1000.0
+        ram_gb_s = round((64 / 1024) / max(0.001, ram_ms / 1000.0), 2)
+        return {"cpuMs": round(cpu_ms, 1), "cpuScore": cpu_score, "ramMs": round(ram_ms, 1), "ramGbSec": ram_gb_s, "check": acc}
 
     def top_processes(self):
         out = run_cmd(["ps", "-eo", "pid,pcpu,pmem,rss,comm", "--sort=-pcpu"], timeout=3.0)
@@ -340,8 +409,8 @@ class SysDeckApp:
 
     def build(self):
         self.window = Gtk.Window(title="SysDeck — Linux")
-        self.window.set_default_size(1240, 820)
-        self.window.set_size_request(860, 560)
+        self.window.set_default_size(1260, 860)
+        self.window.set_size_request(880, 580)
         self.window.set_position(Gtk.WindowPosition.CENTER)
         if ICON_PATH.exists():
             try:
@@ -447,11 +516,31 @@ class SysDeckApp:
             self._send("toast", "systemd-inhibit not available.")
 
     def _open_monitor(self):
-        for cmd in (["gnome-system-monitor"], ["missioncenter"], ["xfce4-taskmanager"]):
+        for cmd in (["resources"], ["gnome-system-monitor"], ["missioncenter"], ["xfce4-taskmanager"]):
             if shutil.which(cmd[0]):
                 subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
         self._send("toast", "No system monitor app found.")
+
+    def _export_html_report(self):
+        snap = self.telemetry.snapshot(keep_awake=bool(self.inhibit_proc and self.inhibit_proc.poll() is None))
+        procs = self.telemetry.top_processes()[:15]
+        rows = "".join(f"<tr><td>{p['pid']}</td><td>{html.escape(p['name'])}</td><td>{p['cpu']:.1f}%</td><td>{p['rssMb']} MB</td></tr>" for p in procs)
+        therms = "".join(f"<li>{html.escape(z['name'])}: {z['tempC']:.1f} °C</li>" for z in snap["thermals"])
+        report = (
+            f"<!doctype html><html><head><meta charset='utf-8'><title>SysDeck Report</title>"
+            f"<style>body{{font-family:system-ui;max-width:860px;margin:2rem auto;background:#0d0d0c;color:#f4f1ea;padding:1.5rem}}"
+            f"table{{width:100%;border-collapse:collapse}}th,td{{padding:8px;border-bottom:1px solid #333;text-align:left}}</style></head><body>"
+            f"<h1>SysDeck Hardware Report</h1><p>{html.escape(snap['host'])} · {html.escape(snap['model'])} · {html.escape(snap['arch'])} ({snap['cores']} cores) · {html.escape(snap['os'])}</p>"
+            f"<h2>Snapshot</h2><pre>{html.escape(json.dumps(snap, indent=2))}</pre>"
+            f"<h2>Top Thermal Zones</h2><ul>{therms}</ul>"
+            f"<h2>Top Processes</h2><table><tr><th>PID</th><th>Process</th><th>CPU</th><th>RSS</th></tr>{rows}</table></body></html>"
+        )
+        out = pathlib.Path(tempfile.gettempdir()) / f"sysdeck-report-{int(time.time())}.html"
+        out.write_text(report, encoding="utf-8")
+        if shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", str(out)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self._send("toast", f"Saved report to {out}")
 
     def _on_message(self, _ucm, js_result):
         try:
@@ -480,6 +569,25 @@ class SysDeckApp:
         elif action == "toggleAwake":
             self._toggle_awake()
             self._push_telemetry()
+        elif action == "setPowerProfile":
+            prof = str(msg.get("profile") or "")
+            if prof in ("power-saver", "balanced", "performance") and shutil.which("powerprofilesctl"):
+                run_cmd(["powerprofilesctl", "set", prof], timeout=3.0)
+                self._send("toast", f"Power profile: {prof}")
+                self._push_telemetry()
+        elif action == "setVolume":
+            pct = max(0, min(100, int(msg.get("pct") or 0)))
+            if shutil.which("wpctl"):
+                run_cmd(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct / 100.0:.2f}"], timeout=2.0)
+                self._push_telemetry()
+        elif action == "toggleMute":
+            if shutil.which("wpctl"):
+                run_cmd(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], timeout=2.0)
+                self._push_telemetry()
+        elif action == "runBenchmark":
+            threading.Thread(target=lambda: self._send("benchmark", self.telemetry.run_benchmark()), daemon=True).start()
+        elif action == "exportReport":
+            threading.Thread(target=self._export_html_report, daemon=True).start()
         elif action == "flushDns":
             def do_flush():
                 if shutil.which("resolvectl"):
@@ -511,9 +619,9 @@ class SysDeckApp:
                 ctx = (
                     f"Live Linux telemetry: {snap['model']} ({snap['arch']}, {snap['os']}), "
                     f"CPU {snap['cpuTotal']}%, RAM {snap['memory']}, Disk {snap['disk']}, "
-                    f"Thermal {snap['thermal']}. User question: {prompt}"
+                    f"Battery {snap['battery']}, Thermal {snap['thermal']}. User question: {prompt}"
                 )
-                reply = run_cmd([agy, "--model", "gemini-helium-low", "-p", ctx], timeout=45.0).strip()
+                reply = run_cmd([agy, "--model", "gemini-helium-low", "--mode", "plan", "--disable-slash-commands", "-p", ctx], timeout=60.0).strip()
                 self._send("aiReply", reply or "No response received from agy.")
             threading.Thread(target=do_ai, daemon=True).start()
 
@@ -534,6 +642,9 @@ def main():
             "cores": snap["cores"],
             "memTotalGb": snap["memory"]["totalGb"],
             "diskTotalGb": snap["disk"]["totalGb"],
+            "battery": snap["battery"],
+            "power": snap["power"],
+            "audio": snap["audio"],
             "thermalZones": len(snap["thermals"]),
             "procCount": len(procs),
             "portCount": len(ports),
